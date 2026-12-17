@@ -1,0 +1,199 @@
+package com.trayfinder.app;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * 次品 Color Tray 查找系统 —— 安卓 WebView 壳
+ * - 首版界面内置 assets/index.html，启动优先加载私有目录缓存（热更新）
+ * - 云端数据走 GitHub Contents API；令牌由原生层持有，经 JS 桥注入
+ * - 纯 WebView，不打包 native so，兼容 armv7 / arm64 旧设备
+ */
+public class MainActivity extends Activity {
+
+    private static final String GH_OWNER = "a872617";
+    private static final String GH_REPO = "trayfinder-data";
+    private static final String DATA_PATH = "data/tray.json";
+    private static final String HTML_URL = "https://a872617.github.io/trayfinder-app/index.html";
+    /** 令牌打包时注入，源码保持占位符 */
+    private static final String TOKEN = "__GH_TOKEN__";
+
+    private WebView web;
+    private File cacheFile;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        cacheFile = new File(getFilesDir(), "web.html");
+
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setDatabaseEnabled(true);
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
+        WebView.setWebContentsDebuggingEnabled(false);
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                injectBridge();
+            }
+        });
+        setContentView(web);
+
+        loadInitial();
+        checkUpdate();
+    }
+
+    private void loadInitial() {
+        if (cacheFile.exists() && cacheFile.length() > 1000) {
+            web.loadUrl("file://" + cacheFile.getAbsolutePath());
+        } else {
+            web.loadUrl("file:///android_asset/index.html");
+        }
+    }
+
+    /** 后台拉取最新界面 HTML 写入私有缓存，下次启动生效（热更新） */
+    private void checkUpdate() {
+        new Thread(() -> {
+            try {
+                String html = fetch(HTML_URL + "?t=" + System.currentTimeMillis(), null);
+                if (html != null && html.length() > 1000) {
+                    writeFile(cacheFile, html);
+                }
+            } catch (Exception ignored) {
+            }
+        }).start();
+    }
+
+    /** 把原生桥适配成网页侧 window.trayBridge */
+    private void injectBridge() {
+        String js = "window.trayBridge={isElectron:false,canWrite:true,"
+                + "cloudGet:function(){return JSON.parse(AndroidBridge.cloudGet());},"
+                + "cloudPut:function(p){return JSON.parse(AndroidBridge.cloudPut(p));}};";
+        web.evaluateJavascript(js, null);
+    }
+
+    /** JS 桥：供网页读写云端数据 */
+    class Bridge {
+
+        @JavascriptInterface
+        public String cloudGet() {
+            try {
+                String api = "/repos/" + GH_OWNER + "/" + GH_REPO + "/contents/" + DATA_PATH;
+                HttpResp r = github("GET", api, null);
+                if (r.status == 404) return "{\"ok\":false,\"message\":\"云端暂无数据\"}";
+                if (r.status != 200) return "{\"ok\":false,\"message\":\"HTTP " + r.status + "\"}";
+                JSONObject jo = new JSONObject(r.body);
+                String content = jo.optString("content", "");
+                String dataStr = new String(Base64.decode(content, Base64.DEFAULT), StandardCharsets.UTF_8);
+                JSONObject data = new JSONObject(dataStr);
+                long ts = data.optLong("ts", 0);
+                JSONObject out = new JSONObject();
+                out.put("ok", true);
+                out.put("ts", ts);
+                out.put("data", data);
+                out.put("sha", jo.optString("sha", ""));
+                return out.toString();
+            } catch (Exception e) {
+                return "{\"ok\":false,\"message\":\"" + e.getMessage() + "\"}";
+            }
+        }
+
+        @JavascriptInterface
+        public String cloudPut(String payload) {
+            try {
+                String api = "/repos/" + GH_OWNER + "/" + GH_REPO + "/contents/" + DATA_PATH;
+                String content = Base64.encodeToString(payload.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+                String sha = null;
+                try {
+                    HttpResp g = github("GET", api, null);
+                    if (g.status == 200) sha = new JSONObject(g.body).optString("sha", null);
+                } catch (Exception ignored) {
+                }
+                JSONObject body = new JSONObject();
+                body.put("message", "update tray data @ " + System.currentTimeMillis());
+                body.put("content", content);
+                body.put("branch", "main");
+                if (sha != null) body.put("sha", sha);
+                HttpResp r = github("PUT", api, body.toString());
+                if (r.status >= 200 && r.status < 300) return "{\"ok\":true}";
+                return "{\"ok\":false,\"message\":\"HTTP " + r.status + "\"}";
+            } catch (Exception e) {
+                return "{\"ok\":false,\"message\":\"" + e.getMessage() + "\"}";
+            }
+        }
+    }
+
+    private static class HttpResp {
+        int status;
+        String body;
+    }
+
+    private HttpResp github(String method, String api, String bodyJson) throws Exception {
+        URL url = new URL("https://api.github.com" + api);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod(method);
+        conn.setRequestProperty("Authorization", "token " + TOKEN);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        conn.setRequestProperty("User-Agent", "TrayFinder-Android");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(15000);
+        if (bodyJson != null) {
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.getOutputStream().write(bodyJson.getBytes(StandardCharsets.UTF_8));
+        }
+        int status = conn.getResponseCode();
+        InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while (is != null && (n = is.read(buf)) != -1) bos.write(buf, 0, n);
+        HttpResp r = new HttpResp();
+        r.status = status;
+        r.body = bos.toString("UTF-8");
+        conn.disconnect();
+        return r;
+    }
+
+    private String fetch(String urlStr, String auth) throws Exception {
+        URL url = new URL(urlStr);
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setRequestMethod("GET");
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(15000);
+        if (auth != null) conn.setRequestProperty("Authorization", "token " + auth);
+        InputStream is = conn.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+        conn.disconnect();
+        return bos.toString("UTF-8");
+    }
+
+    private void writeFile(File f, String text) {
+        try (FileOutputStream fos = new FileOutputStream(f)) {
+            fos.write(text.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+        }
+    }
+}
