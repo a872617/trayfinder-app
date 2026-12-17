@@ -102,6 +102,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .cab-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:16px}
 .cab-btn{border:1px solid #D2DB4A;background:var(--blue);border-radius:8px;padding:10px 14px;cursor:pointer;font-size:15px;color:var(--orange)}
 .cab-btn.active{background:var(--orange);color:#fff;border-color:var(--orange)}
+.cab-btn.has{background:#FDEBD0;border-color:var(--orange);color:var(--orange)}
 /* 屏保 */
 #saver{position:fixed;inset:0;z-index:100;background:#000;display:none;overflow:hidden;cursor:pointer}
 #saver.show{display:block}
@@ -546,7 +547,7 @@ function renderResult(app){
   // 汇总行/列
   const rows=[...new Set(list.flatMap(i=>i.rows||[]))].sort((a,b)=>a-b);
   const cols=[...new Set(list.flatMap(i=>i.cols||[]))].sort((a,b)=>a-b);
-  const cabs=[...new Set(list.map(i=>i.cab))];
+  const cabs=[...new Set(list.map(i=>i.cab))].sort((a,b)=>a-b);
   if(!cabs.includes(S.activeCab)) S.activeCab=cabs[0];
   const cur=list.filter(i=>i.cab===S.activeCab);
   const picked=new Set();
@@ -562,8 +563,9 @@ function renderResult(app){
     }
     smallRows+=`<div class="srow" style="grid-template-columns:repeat(${DATA.cols},1fr)">${cells}</div>`;
   }
+  const cabSet=new Set(cabs);
   const cabBtns=Array.from({length:DATA.cabinets},(_,i)=>i+1)
-    .map(n=>`<button class="cab-btn ${n===S.activeCab?'active':''}" onclick="S.activeCab=${n};render()"><span>${n}号柜</span></button>`).join('');
+    .map(n=>{ const cls=n===S.activeCab?'active':(cabSet.has(n)?'has':''); return `<button class="cab-btn ${cls}" onclick="S.activeCab=${n};render()"><span>${n}号柜</span></button>`; }).join('');
 
   app.innerHTML=`
     <div class="top-bar"><button class="nav-link" onclick="go('#/sizes')">← 返回</button><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div>
