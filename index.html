@@ -45,6 +45,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .nav-link{background:none;border:none;color:var(--muted);font-size:16px;padding:0;cursor:pointer;font-family:inherit}
 .sync-status{font-size:14px;color:var(--muted);cursor:pointer}
 .sync-status:hover{color:var(--ink)}
+.sync-time{font-size:11px;color:var(--muted);opacity:.75;line-height:1}
 .nav-link:disabled{opacity:.35;cursor:default}
 .nav-link:active{opacity:.7}
 .home-wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
@@ -200,7 +201,10 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </button>
   </div>
   <div style="display:flex;gap:16px;align-items:center">
-    <span id="syncStatus" class="sync-status" onclick="manualSync()" title="点击重新同步"></span>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
+      <span id="syncStatus" class="sync-status" onclick="manualSync()" title="点击重新同步"></span>
+      <span id="syncTime" class="sync-time"></span>
+    </div>
     <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
   </div>
 </header>
@@ -318,6 +322,8 @@ function cloudPayload(ts){
     categories:DATA.categories, colors:DATA.colors, items:DATA.items };
 }
 function setStatus(t){ const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
+function fmtTs(ts){ if(!ts) return '—'; const d=new Date(ts); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; }
+function setTime(ts){ const el=document.getElementById('syncTime'); if(el) el.textContent=fmtTs(ts); }
 function dataUrls(){ return [
   `https://cdn.jsdelivr.net/gh/${CLOUD.owner}/${CLOUD.dataRepo}@${CLOUD.branch}/${CLOUD.path}`,
   `https://fastly.jsdelivr.net/gh/${CLOUD.owner}/${CLOUD.dataRepo}@${CLOUD.branch}/${CLOUD.path}`,
@@ -353,6 +359,7 @@ async function cloudPull(){
         render();
       }
       setStatus(webCanWrite()?'已同步':'只读 · 已更新');
+      setTime(rTs||localTs);
     }
   }catch(e){ setStatus(webCanWrite()?'离线 · 本机数据':'只读 · 本机数据'); }
 }
@@ -395,6 +402,7 @@ async function cloudPush(){
     if(!r.ok) throw new Error(r.message||'上传失败');
     localTs=Date.now(); localStorage.setItem(LS_TS,String(localTs));
     setStatus('已同步');
+    setTime(localTs);
   }catch(e){ setStatus('上传失败 · 待重试'); }
   pushing=false;
 }
@@ -532,7 +540,7 @@ function renderResult(app){
   const list=matchItems(S.cat,S.size,S.color).filter(i=>i.cab!=null&&(i.rows||[]).length&&(i.cols||[]).length);
   if(!list.length){
     app.innerHTML=`<div class="card" style="margin-top:30px"><h2>未找到对应 Tray 仓位</h2><p class="muted" style="margin-top:10px">该组合尚未录入，可在「数据管理」中添加。</p>
-      <div style="margin-top:20px;display:flex;gap:10px"><button class="nav-link" onclick="go('#/sizes')">返回尺寸列表</button><button class="btn redo-btn" onclick="go('#/home')">重新选择</button></div></div>`;
+      <div style="margin-top:20px;display:flex;gap:10px"><button class="nav-link" onclick="go('#/sizes')">返回尺寸列表</button><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div></div>`;
     return;
   }
   // 汇总行/列
@@ -558,7 +566,7 @@ function renderResult(app){
     .map(n=>`<button class="cab-btn ${n===S.activeCab?'active':''}" onclick="S.activeCab=${n};render()"><span>${n}号柜</span></button>`).join('');
 
   app.innerHTML=`
-    <div class="top-bar"><button class="nav-link" onclick="go('#/sizes')">← 返回</button><button class="btn redo-btn" onclick="go('#/home')">重新选择</button></div>
+    <div class="top-bar"><button class="nav-link" onclick="go('#/sizes')">← 返回</button><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div>
     <div class="result-flex">
       <div class="cabinet">
         <div class="big-cell">备用 Tray</div>
@@ -1251,6 +1259,7 @@ function exitSaver(){
   document.getElementById('saver').classList.remove('show');
   cancelAnimationFrame(saverRAF); saverRAF=null;
   resetIdle();
+  go('#/home');
 }
 function resetIdle(){ clearTimeout(idleTimer); idleTimer=setTimeout(enterSaver,IDLE_TIMEOUT); }
 ['pointerdown','mousemove','keydown','touchstart','wheel'].forEach(ev=>
@@ -1274,7 +1283,7 @@ window.addEventListener('orientationchange',scheduleFit);
 window.addEventListener('load',fitStage);
 
 document.getElementById('brandLogo').src=LOGO_URL;document.getElementById('saverLogo').src=LOGO_URL;
-render(); fitStage(); resetIdle(); cloudPull();
+render(); fitStage(); resetIdle(); setTime(localTs); cloudPull();
 </script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
