@@ -322,7 +322,7 @@ function cloudPayload(ts){
     categories:DATA.categories, colors:DATA.colors, items:DATA.items };
 }
 function setStatus(t){ const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
-function fmtTs(ts){ if(!ts) return '—'; const d=new Date(ts); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; }
+function fmtTs(ts){ if(!ts) return ''; const d=new Date(ts); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; }
 function setTime(ts){ const el=document.getElementById('syncTime'); if(el) el.textContent=fmtTs(ts); }
 function dataUrls(){ return [
   `https://cdn.jsdelivr.net/gh/${CLOUD.owner}/${CLOUD.dataRepo}@${CLOUD.branch}/${CLOUD.path}`,
