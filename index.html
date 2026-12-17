@@ -91,6 +91,8 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .cell{background:var(--blue);border:1px solid #A6CEEC;border-radius:6px;min-height:0;display:flex;align-items:center;justify-content:center;font-size:13px}
 .cell.picked{background:var(--orange2);border:2px solid var(--orange)}
 .cell.defect{background:#fbdada}
+.cell.free{background:#e8f3c9;border-color:#B9CF6E;color:#5a7a1f}
+.cell.used{background:#c9d3dd;border-color:#A6B4C0;color:#6b7885}
 .result-info{display:flex;flex-direction:column;min-height:0}
 .result-info h2{font-size:22px;margin-bottom:12px;color:var(--orange)}
 .result-info .line{font-size:20px;margin:8px 0;color:#6DACDF}
@@ -433,12 +435,13 @@ function matchItems(cat,size,color){ return DATA.items.filter(i=>i.cat===cat&&i.
 function render(){
   const h=(location.hash||'#/home').split('?')[0];
   const app=document.getElementById('app');
-  const title={'#/home':'次品 Color Tray 查找系统','#/cat':'封装形式','#/sizes':'封装大小','#/result':'次品 Color Tray 查找系统','#/admin':'数据管理'}[h]||'次品 Color Tray 查找系统';
+  const title={'#/home':'次品 Color Tray 查找系统','#/cat':'封装形式','#/sizes':'封装大小','#/result':'次品 Color Tray 查找系统','#/spaces':'柜子空格','#/admin':'数据管理'}[h]||'次品 Color Tray 查找系统';
   document.getElementById('topTitle').textContent=title;
   document.getElementById('homeLink').style.display=(h==='#/home')?'none':'flex';
   if(h==='#/cat') renderCat(app);
   else if(h==='#/sizes') renderSizes(app);
   else if(h==='#/result') renderResult(app);
+  else if(h==='#/spaces') renderSpaces(app);
   else if(h==='#/admin') renderAdmin(app);
   else renderHome(app);
 }
@@ -449,6 +452,7 @@ function renderHome(app){
       <div class="mode-row">
         <button class="btn home-big home-orange big" onclick="S.mode='list';go('#/cat')"><span>列表模式</span></button>
         <button class="btn home-big home-green big" onclick="S.mode='image';go('#/cat')"><span>图片模式</span></button>
+        <button class="btn home-big home-green big" onclick="go('#/spaces')"><span>柜子空格</span></button>
       </div>
     </div>`;
 }
@@ -583,6 +587,44 @@ function renderResult(app){
     </div>`;
 }
 
+/* ---------- 柜子空格浏览 ---------- */
+function renderSpaces(app){
+  const occ=new Set();
+  DATA.items.forEach(i=>{ if(i.cab&&(i.rows||[]).length&&(i.cols||[]).length){
+    i.rows.forEach(r=>i.cols.forEach(c=>occ.add(i.cab+'-'+r+'-'+c))); }});
+  const total=DATA.cabinets*DATA.rows*DATA.cols;
+  const freeAll=Math.max(0,total-occ.size);
+  if(S.activeCab<1||S.activeCab>DATA.cabinets) S.activeCab=1;
+  let cabFree=0;
+  let rowsHtml='';
+  for(let r=1;r<=DATA.rows;r++){
+    let cells='';
+    for(let c=1;c<=DATA.cols;c++){
+      const free=!occ.has(S.activeCab+'-'+r+'-'+c);
+      if(free) cabFree++;
+      cells+=`<div class="cell ${free?'free':'used'}">${free?'空':'占'}</div>`;
+    }
+    rowsHtml+=`<div class="srow" style="grid-template-columns:repeat(${DATA.cols},1fr)">${cells}</div>`;
+  }
+  const cabBtns=Array.from({length:DATA.cabinets},(_,i)=>i+1)
+    .map(n=>`<button class="cab-btn ${n===S.activeCab?'active':''}" onclick="S.activeCab=${n};render()"><span>${n}号柜</span></button>`).join('');
+  app.innerHTML=`
+    <div class="top-bar"><button class="nav-link" onclick="go('#/home')">← 返回首页</button></div>
+    <div class="result-flex">
+      <div class="cabinet">
+        <div class="slot-stat">本柜空闲 <b>${cabFree}</b> / ${DATA.rows*DATA.cols} 格（已占 ${DATA.rows*DATA.cols-cabFree}）</div>
+        <div class="small-grid">${rowsHtml}</div>
+      </div>
+      <div class="result-info">
+        <h2>柜子空格分布</h2>
+        <div class="line">全系统空闲 <b style="color:var(--orange)">${freeAll}</b> / ${total} 格</div>
+        <div class="line">${S.activeCab} 号柜</div>
+        <div class="tip">绿色为空闲格，灰色为已占用格。</div>
+        <div class="cab-bar">${cabBtns}</div>
+      </div>
+    </div>`;
+}
+
 /* ===================== 管理后台 ===================== */
 function renderAdmin(app){
   app.innerHTML=`
@@ -686,6 +728,18 @@ function adminCats(body){
 }
 
 function adminSys(body){
+  const per=DATA.rows*DATA.cols;
+  const occByCab={};
+  DATA.items.forEach(i=>{ if(i.cab&&(i.rows||[]).length&&(i.cols||[]).length){
+    const s=occByCab[i.cab]=occByCab[i.cab]||new Set();
+    i.rows.forEach(r=>i.cols.forEach(c=>s.add(r+'-'+c))); }});
+  const cabRows=Array.from({length:DATA.cabinets},(_,k)=>k+1).map(n=>{
+    const used=(occByCab[n]||new Set()).size;
+    const free=Math.max(0,per-used);
+    const full=free===0;
+    return `<tr><td>${n} 号柜</td><td>${used} / ${per}</td>
+      <td><span style="color:${full?'var(--muted)':'#5a7a1f'};font-weight:700">${full?'已满':'空闲 '+free+' 格'}</span></td></tr>`;
+  }).join('');
   body.innerHTML=`
     <div class="card">
       <h3 style="margin-bottom:14px">柜子布局</h3>
@@ -695,6 +749,13 @@ function adminSys(body){
         <div class="field"><label>每柜列数</label><input id="cfgCols" type="number" min="1" value="${DATA.cols}"></div>
       </div>
       <div style="margin-top:16px"><button class="btn btn-orange btn-sm" onclick="saveCfg()">保存布局</button></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:14px">各柜空格情况</h3>
+      <table class="table">
+        <thead><tr><th>柜子</th><th>已占 / 总数</th><th>状态</th></tr></thead>
+        <tbody>${cabRows}</tbody>
+      </table>
     </div>`;
 }
 
