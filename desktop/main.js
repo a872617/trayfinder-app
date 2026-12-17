@@ -65,9 +65,24 @@ async function cloudPut(payload) {
 ipcMain.handle('cloud:get', () => cloudGet());
 ipcMain.handle('cloud:put', (_e, payload) => cloudPut(payload));
 
+/* ===== 客户端：自启 / 全屏 / 退出 ===== */
+ipcMain.handle('app:getAutoLaunch', () => ({ enabled: app.getLoginItemSettings().openAtLogin }));
+ipcMain.handle('app:setAutoLaunch', (_e, enabled) => {
+  app.setLoginItemSettings({ openAtLogin: !!enabled });
+  return { enabled: app.getLoginItemSettings().openAtLogin };
+});
+ipcMain.handle('win:toggleFullscreen', () => {
+  const win = BrowserWindow.getFocusedWindow();
+  if (!win) return { fullscreen: false };
+  win.setFullScreen(!win.isFullScreen());
+  return { fullscreen: win.isFullScreen() };
+});
+ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 760, minWidth: 1024, minHeight: 640,
+    fullscreen: true,
     backgroundColor: '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

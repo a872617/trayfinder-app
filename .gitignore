@@ -4,3 +4,4 @@ desktop/dist/
 desktop/app/index.html
 TrayFinder_V*.html
 *.log
+*.exe
