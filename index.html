@@ -265,7 +265,10 @@ function cloudPayload(ts){
     categories:DATA.categories, colors:DATA.colors, items:DATA.items };
 }
 function setStatus(t){ const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
-function rawUrl(){ return `https://raw.githubusercontent.com/${CLOUD.owner}/${CLOUD.dataRepo}/${CLOUD.branch}/${CLOUD.path}`; }
+function dataUrls(){ return [
+  `https://cdn.jsdelivr.net/gh/${CLOUD.owner}/${CLOUD.dataRepo}@${CLOUD.branch}/${CLOUD.path}`,
+  `https://raw.githubusercontent.com/${CLOUD.owner}/${CLOUD.dataRepo}/${CLOUD.branch}/${CLOUD.path}`
+]; }
 
 async function cloudPull(){
   try{
@@ -275,8 +278,11 @@ async function cloudPull(){
       if(!r.ok) throw new Error(r.message||'拉取失败');
       remote=r;
     }else{
-      const resp=await fetch(rawUrl(),{cache:'no-store'});
-      if(!resp.ok) throw new Error('云端暂无数据');
+      let resp=null;
+      for(const u of dataUrls()){
+        try{ const r=await fetch(u,{cache:'no-store'}); if(r.ok){ resp=r; break; } }catch(e){}
+      }
+      if(!resp) throw new Error('云端暂无数据');
       remote=await resp.json();
     }
     const rd=remote.data||remote;
