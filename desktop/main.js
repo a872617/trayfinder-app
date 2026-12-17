@@ -78,7 +78,11 @@ ipcMain.handle('win:toggleFullscreen', () => {
   return { fullscreen: mainWindow.isFullScreen() };
 });
 ipcMain.handle('win:exitFullscreen', () => {
-  if (mainWindow) mainWindow.setFullScreen(false);
+  if (!mainWindow) return { fullscreen: false };
+  mainWindow.focus();
+  if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  mainWindow.setBounds({ x: 80, y: 60, width: 1280, height: 760 });
   return { fullscreen: false };
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });

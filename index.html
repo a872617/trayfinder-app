@@ -800,7 +800,7 @@ async function toggleAutoLaunch(){
   try{ const cur=await window.trayBridge.getAutoLaunch(); const r=await window.trayBridge.setAutoLaunch(!cur.enabled); setAutoLaunchUI(!!r.enabled); }
   catch(e){ alert('自启设置失败：'+(e.message||e)); }
 }
-async function exitFullscreen(){ if(!window.trayBridge) return; if(window.trayBridge.exitFullscreen) await window.trayBridge.exitFullscreen(); else await window.trayBridge.toggleFullscreen(); }
+async function exitFullscreen(){ if(!window.trayBridge) return; try{ if(window.trayBridge.exitFullscreen) await window.trayBridge.exitFullscreen(); else await window.trayBridge.toggleFullscreen(); if(document.fullscreenElement) document.exitFullscreen(); setStatus('已退出全屏'); }catch(e){ setStatus('退出全屏失败'); } }
 function quitApp(){ if(window.trayBridge&&confirm('确认关闭软件？')) window.trayBridge.quitApp(); }
 
 /* ---------- 网页手动令牌（浏览器直连 GitHub） ---------- */
