@@ -8,6 +8,8 @@ const REPO = 'trayfinder-data';
 const BRANCH = 'main';
 const DATA_PATH = 'data/tray.json';
 const GH_TOKEN = '__GH_TOKEN__';
+/* 热更新：启动优先加载线上最新页面，失败/断网时回退到本地打包文件 */
+const REMOTE_URL = 'https://a872617.github.io/trayfinder-app/';
 
 function apiRequest(method, apiPath, body) {
   return new Promise((resolve, reject) => {
@@ -100,7 +102,13 @@ function createWindow() {
     }
   });
   mainWindow = win;
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  const localFile = path.join(__dirname, 'app', 'index.html');
+  let booted = false;
+  const fallback = () => { if (booted) return; booted = true; win.loadFile(localFile); };
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
+    if (isMain && code !== -3) fallback();   // -3 为导航中止(重载/跳转)，不视为失败
+  });
+  win.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(fallback);
 }
 
 app.whenReady().then(() => {
