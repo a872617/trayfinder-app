@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld('trayBridge', {
   getAutoLaunch: () => ipcRenderer.invoke('app:getAutoLaunch'),
   setAutoLaunch: (enabled) => ipcRenderer.invoke('app:setAutoLaunch', enabled),
   toggleFullscreen: () => ipcRenderer.invoke('win:toggleFullscreen'),
+  exitFullscreen: () => ipcRenderer.invoke('win:exitFullscreen'),
   quitApp: () => ipcRenderer.invoke('app:quit')
 });

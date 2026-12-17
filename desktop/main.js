@@ -66,16 +66,20 @@ ipcMain.handle('cloud:get', () => cloudGet());
 ipcMain.handle('cloud:put', (_e, payload) => cloudPut(payload));
 
 /* ===== 客户端：自启 / 全屏 / 退出 ===== */
+let mainWindow = null;
 ipcMain.handle('app:getAutoLaunch', () => ({ enabled: app.getLoginItemSettings().openAtLogin }));
 ipcMain.handle('app:setAutoLaunch', (_e, enabled) => {
   app.setLoginItemSettings({ openAtLogin: !!enabled });
   return { enabled: app.getLoginItemSettings().openAtLogin };
 });
 ipcMain.handle('win:toggleFullscreen', () => {
-  const win = BrowserWindow.getFocusedWindow();
-  if (!win) return { fullscreen: false };
-  win.setFullScreen(!win.isFullScreen());
-  return { fullscreen: win.isFullScreen() };
+  if (!mainWindow) return { fullscreen: false };
+  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  return { fullscreen: mainWindow.isFullScreen() };
+});
+ipcMain.handle('win:exitFullscreen', () => {
+  if (mainWindow) mainWindow.setFullScreen(false);
+  return { fullscreen: false };
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
 
@@ -83,6 +87,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 760, minWidth: 1024, minHeight: 640,
     fullscreen: true,
+    icon: path.join(__dirname, 'build', 'icon.ico'),
     backgroundColor: '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -90,6 +95,7 @@ function createWindow() {
       nodeIntegration: false
     }
   });
+  mainWindow = win;
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
 }
 

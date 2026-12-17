@@ -14,17 +14,19 @@
   },
   "build": {
     "appId": "com.trayfinder.desktop",
-    "productName": "TrayFinder",
+    "productName": "次品 Color Tray 查找系统",
     "files": [
       "app/**/*",
       "main.js",
-      "preload.js"
+      "preload.js",
+      "build/**/*"
     ],
     "directories": {
       "output": "dist"
     },
     "win": {
-      "target": ["portable"]
+      "target": ["portable"],
+      "icon": "build/icon.ico"
     },
     "portable": {
       "artifactName": "TrayFinder_${version}.exe"

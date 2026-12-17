@@ -5,3 +5,6 @@ desktop/app/index.html
 TrayFinder_V*.html
 *.log
 *.exe
+
+# 字体中间产物（原始字体/子集b64）
+fonts/
