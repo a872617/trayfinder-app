@@ -1,0 +1,33 @@
+{
+  "name": "trayfinder-desktop",
+  "version": "1.0.0",
+  "description": "次品 Color Tray 查找系统 PC 客户端",
+  "main": "main.js",
+  "author": "a872617",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.trayfinder.desktop",
+    "productName": "TrayFinder",
+    "files": [
+      "app/**/*",
+      "main.js",
+      "preload.js"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": ["portable"]
+    },
+    "portable": {
+      "artifactName": "TrayFinder_${version}.exe"
+    }
+  }
+}

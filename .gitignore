@@ -1,0 +1,6 @@
+_ref/
+desktop/node_modules/
+desktop/dist/
+desktop/app/index.html
+TrayFinder_V*.html
+*.log
