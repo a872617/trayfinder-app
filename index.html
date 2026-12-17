@@ -720,6 +720,20 @@ function adminAdvanced(body){
 }
 
 /* ===================== 图片处理工具 ===================== */
+/* 跨后台重建保持的处理状态（全局 render 会重建 DOM，局部变量会丢失） */
+const PL_ST={img:null,srcPts:null,dragIdx:-1,render:null};
+/* 持久挂载一次的四角拖拽监听，避免每次重建标签叠加监听器 */
+function __plMove(e){
+  if(PL_ST.dragIdx<0||!PL_ST.img)return;
+  const c=document.getElementById("plSrc");if(!c)return;
+  const r=c.getBoundingClientRect();
+  PL_ST.srcPts[PL_ST.dragIdx]=[Math.max(0,Math.min(PL_ST.img.width,(e.clientX-r.left)*(PL_ST.img.width/c.width))),
+    Math.max(0,Math.min(PL_ST.img.height,(e.clientY-r.top)*(PL_ST.img.height/c.height)))];
+  if(PL_ST.render)PL_ST.render();
+}
+function __plUp(){PL_ST.dragIdx=-1;}
+window.addEventListener("mousemove",__plMove);
+window.addEventListener("mouseup",__plUp);
 function adminPhoto(body){
   body.innerHTML=`
   <div class="pl-lab">
@@ -737,7 +751,12 @@ function adminPhoto(body){
         <div class="pl-check"><input type="checkbox" id="plPersp"> 启用四点矫正</div>
         <div class="muted" style="font-size:12px">勾选后在左图画布拖动四个角点，把倾斜的 Tray 对齐到矩形。</div>
       </details>
+      <div class="pl-ctrl">
+        <label>保存到已有 Tray</label>
+        <select id="plTarget"></select>
+      </div>
       <div class="pl-row">
+        <button class="btn btn-green btn-sm" id="plApply">保存到选中 Tray</button>
         <button class="btn btn-orange btn-sm" id="plDownload">下载处理后图片</button>
         <button class="btn btn-ghost btn-sm" id="plReset">重置参数</button>
       </div>
@@ -750,8 +769,10 @@ function adminPhoto(body){
   </div>`;
 
   const $=id=>document.getElementById(id);
-  const srcC=$("plSrc"),outC=$("plOut"),sctx=srcC.getContext("2d"),octx=outC.getContext("2d");
-  let img=null,srcPts=null,dragIdx=-1;
+  const srcC=$("plSrc"),outC=$("plOut"),
+    sctx=srcC.getContext("2d",{willReadFrequently:true}),
+    octx=outC.getContext("2d",{willReadFrequently:true});
+  const st=PL_ST;
 
   function borderColor(data,w,h){
     const at=(x,y)=>{const i=(y*w+x)*4;return [data[i],data[i+1],data[i+2]];};
@@ -789,26 +810,29 @@ function adminPhoto(body){
   function applyH(H,x,y){const z=H[6]*x+H[7]*y+1;return [(H[0]*x+H[1]*y+H[2])/z,(H[3]*x+H[4]*y+H[5])/z];}
 
   function initPts(){
-    const w=img.width,h=img.height,pad=10;
-    srcPts=[[pad,pad],[w-pad,pad],[w-pad,h-pad],[pad,h-pad]];
+    const w=st.img.width,h=st.img.height,pad=10;
+    st.srcPts=[[pad,pad],[w-pad,pad],[w-pad,h-pad],[pad,h-pad]];
   }
   function loadFile(f){
     if(!f||!f.type.startsWith("image/"))return;
-    const url=URL.createObjectURL(f),im=new Image();
-    im.onload=()=>{img=im;URL.revokeObjectURL(url);initPts();render();};
-    im.src=url;
+    const reader=new FileReader();
+    reader.onload=ev=>{ const im=new Image();
+      im.onload=()=>{st.img=im;initPts();render();};
+      im.onerror=()=>{};
+      im.src=ev.target.result; };
+    reader.readAsDataURL(f);
   }
 
   function render(){
-    if(!img)return;
+    if(!st.img)return;
     let base=document.createElement("canvas");
     if($("plPersp").checked){
-      base.width=img.width;base.height=img.height;
+      base.width=st.img.width;base.height=st.img.height;
       const b=base.getContext("2d");
-      const H=solveH(srcPts,[[0,0],[base.width,0],[base.width,base.height],[0,base.height]]);
+      const H=solveH(st.srcPts,[[0,0],[base.width,0],[base.width,base.height],[0,base.height]]);
       const out=b.createImageData(base.width,base.height);
-      const tmp=document.createElement("canvas");tmp.width=img.width;tmp.height=img.height;
-      const t=tmp.getContext("2d");t.drawImage(img,0,0);
+      const tmp=document.createElement("canvas");tmp.width=st.img.width;tmp.height=st.img.height;
+      const t=tmp.getContext("2d");t.drawImage(st.img,0,0);
       const sd=t.getImageData(0,0,tmp.width,tmp.height).data;
       for(let y=0;y<base.height;y++)for(let x=0;x<base.width;x++){
         const [sx,sy]=applyH(H,x,y);
@@ -818,8 +842,8 @@ function adminPhoto(body){
       }
       b.putImageData(out,0,0);
     }else{
-      base.width=img.width;base.height=img.height;
-      base.getContext("2d").drawImage(img,0,0);
+      base.width=st.img.width;base.height=st.img.height;
+      base.getContext("2d").drawImage(st.img,0,0);
     }
 
     let crop={x:0,y:0,w:base.width,h:base.height};
@@ -845,8 +869,8 @@ function adminPhoto(body){
     octx.setTransform(1,0,0,1,0,0);octx.filter="none";
     if($("plAutoEnh").checked){const id=octx.getImageData(0,0,outC.width,outC.height);autoStretch(id);octx.putImageData(id,0,0);}
 
-    srcC.width=img.width>800?800:img.width;srcC.height=img.height*(srcC.width/img.width);
-    sctx.drawImage(img,0,0,srcC.width,srcC.height);
+    srcC.width=st.img.width>800?800:st.img.width;srcC.height=st.img.height*(srcC.width/st.img.width);
+    sctx.drawImage(st.img,0,0,srcC.width,srcC.height);
     $("plStat").textContent=`输出 ${outC.width}×${outC.height}px · 9:19 · 裁剪框 ${Math.round(tw)}×${Math.round(th)}`;
   }
 
@@ -875,21 +899,30 @@ function adminPhoto(body){
     a.download="tray-"+Date.now()+".jpg";
     a.href=outC.toDataURL("image/jpeg",0.7);a.click();
   };
+  function fillTargets(){
+    $("plTarget").innerHTML='<option value="">— 仅下载，不关联条目 —</option>'+
+      DATA.items.map(it=>`<option value="${it.id}">${esc(it.cat)} · ${esc(it.size)} · ${esc(it.color)}</option>`).join('');
+  }
+  $("plApply").onclick=()=>{
+    if(!st.img){ alert('请先上传并调整 Tray 图片'); return; }
+    const id=$("plTarget").value;
+    if(!id){ alert('请选择要保存到的 Tray（或直接用下载）'); return; }
+    const it=DATA.items.find(x=>x.id===id);
+    if(!it){ alert('未找到该 Tray 条目'); return; }
+    it.photo=outC.toDataURL('image/jpeg',0.7);
+    saveData(); render();
+    alert('已保存到：'+it.cat+' · '+it.size+' · '+it.color);
+  };
   srcC.addEventListener("mousedown",e=>{
-    if(!$("plPersp").checked||!srcPts)return;
+    if(!$("plPersp").checked||!st.srcPts)return;
     const r=srcC.getBoundingClientRect();
-    const x=(e.clientX-r.left)*(img.width/srcC.width),y=(e.clientY-r.top)*(img.height/srcC.height);
-    srcPts.forEach((p,i)=>{if(Math.hypot(p[0]-x,p[1]-y)<20)dragIdx=i;});
+    const x=(e.clientX-r.left)*(st.img.width/srcC.width),y=(e.clientY-r.top)*(st.img.height/srcC.height);
+    st.srcPts.forEach((p,i)=>{if(Math.hypot(p[0]-x,p[1]-y)<20)st.dragIdx=i;});
   });
-  window.addEventListener("mousemove",e=>{
-    if(dragIdx<0)return;
-    const r=srcC.getBoundingClientRect();
-    srcPts[dragIdx]=[Math.max(0,Math.min(img.width,(e.clientX-r.left)*(img.width/srcC.width))),
-                     Math.max(0,Math.min(img.height,(e.clientY-r.top)*(img.height/srcC.height)))];
-    render();
-  });
-  window.addEventListener("mouseup",()=>dragIdx=-1);
+  st.render=render;
+  fillTargets();
   syncLabels();
+  if(st.img)render();
 }
 
 /* ---------- 条目 CRUD ---------- */
