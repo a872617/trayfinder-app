@@ -143,6 +143,17 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .pwd-keys .key-del{background:#FDECEC;color:var(--red)}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
 .toolbar input[type=search]{padding:10px;border:1px solid var(--line);border-radius:8px;flex:1;min-width:180px}
+.grp{margin-bottom:14px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.grp-head{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#F4F3F1;cursor:pointer;user-select:none}
+.grp-head:hover{background:#ecebe8}
+.grp-dot{width:12px;height:12px;border-radius:4px;flex:none}
+.grp-name{font-weight:700;font-size:15px}
+.grp-count{color:var(--muted);font-size:13px}
+.grp-arrow{margin-left:auto;font-size:13px;color:var(--muted);transition:transform .15s}
+.grp.collapsed .grp-arrow{transform:rotate(-90deg)}
+.grp-body{border-top:1px solid var(--line)}
+.grp-body table{margin:0}
+.grp-empty{padding:24px;text-align:center;color:var(--muted)}
 .muted{color:var(--muted);font-size:13px}
 .msg{padding:10px 14px;border-radius:8px;margin:10px 0;display:none}
 .msg.ok{background:#e6f4ea;color:#1a7f37;display:block}
@@ -189,6 +200,9 @@ header.topbar .ver{color:var(--muted);font-size:12px}
       <div class="field" style="grid-column:1/-1"><label>行（可多选）</label><div id="fRows" class="chk-group"></div></div>
       <div class="field" style="grid-column:1/-1"><label>列（可多选）</label><div id="fCols" class="chk-group"></div></div>
       <div class="field" style="grid-column:1/-1"><div id="slotTip" class="slot-tip"></div></div>
+      <div class="field" id="fReplaceField" style="grid-column:1/-1;display:none">
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fReplace"> 替换该仓位已有的 Tray（覆盖旧条目）</label>
+      </div>
       <div class="field" style="grid-column:1/-1"><label>备注</label><textarea id="fNote" rows="2"></textarea></div>
       <div class="field" style="grid-column:1/-1">
         <label>Tray 照片（可选）</label>
@@ -351,7 +365,7 @@ async function cloudPush(){
 }
 
 /* ===================== 状态与路由 ===================== */
-const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'items',kw:'',editId:null,tag:null};
+const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'items',kw:'',editId:null,tag:null,sizeSort:'def',collapsed:{},focusKw:false};
 const TAG_RANGES={'29-19':[19,29],'17-13':[13,17],'12-10':[10,12],'10-8':[8,10],'8-7':[7,8]};
 function sizeNum(s){const m=String(s).match(/(\d+(?:\.\d+)?)\*/);return m?parseFloat(m[1]):null}
 function jumpTag(tag){ S.tag=(S.tag===tag?null:tag); S.page=1; if(location.hash!=='#/sizes') location.hash='#/sizes'; else render(); }
@@ -543,29 +557,66 @@ function renderAdmin(app){
   else adminSys(body);
 }
 
+function sortGroupItems(items,cat){
+  const arr=[...items];
+  if(S.sizeSort==='asc'||S.sizeSort==='desc'){
+    arr.sort((a,b)=>{
+      const na=sizeNum(a.size), nb=sizeNum(b.size);
+      const av=na==null?Infinity:na, bv=nb==null?Infinity:nb;
+      const d=av-bv;
+      return S.sizeSort==='asc'?d:-d;
+    });
+  }else{
+    const order=SORT_ORDER[cat]||[]; const idx={};
+    order.forEach((s,i)=>idx[normKey(s)]=i);
+    arr.sort((a,b)=>{
+      const ia=idx[normKey(a.size)]??Infinity, ib=idx[normKey(b.size)]??Infinity;
+      if(ia!==ib) return ia-ib;
+      return (sizeNum(a.size)??Infinity)-(sizeNum(b.size)??Infinity);
+    });
+  }
+  return arr;
+}
+function onKw(el){ S.kw=el.value; S.collapsed={}; S.focusKw=true; render(); }
+function toggleGroup(cat){ S.collapsed[cat]=!S.collapsed[cat]; render(); }
+function cycleSizeSort(){ S.sizeSort=S.sizeSort==='def'?'asc':(S.sizeSort==='asc'?'desc':'def'); render(); }
+
 function adminItems(body){
   const kw=S.kw.trim().toLowerCase();
-  const list=DATA.items.filter(i=>!kw||[i.cat,i.size,i.color,i.note].join(' ').toLowerCase().includes(kw));
-  body.innerHTML=`
-    <div class="toolbar">
-      <input type="search" placeholder="搜索分类 / 尺寸 / 颜色 / 备注…" value="${esc(S.kw)}" oninput="S.kw=this.value">
+  const hit=DATA.items.filter(i=>!kw||[i.cat,i.size,i.color,i.note].join(' ').toLowerCase().includes(kw));
+  const sortLabel={def:'尺寸排序：默认',asc:'尺寸排序：升序',desc:'尺寸排序：降序'}[S.sizeSort];
+  const groups=DATA.categories.map(cat=>({cat,items:sortGroupItems(hit.filter(i=>i.cat===cat),cat)})).filter(g=>g.items.length);
+  const head=`<div class="toolbar">
+      <input type="search" id="kwInput" placeholder="搜索分类 / 尺寸 / 颜色 / 备注…" value="${esc(S.kw)}" oninput="onKw(this)">
+      <button class="btn btn-blue btn-sm" onclick="cycleSizeSort()">${sortLabel}</button>
       <button class="btn btn-orange" onclick="openForm()">＋ 新增条目</button>
-    </div>
-    <div class="card" style="overflow:auto">
-      <table class="table">
-        <thead><tr><th>分类</th><th>尺寸</th><th>颜色</th><th>柜号</th><th>行</th><th>列</th><th>备注</th><th>操作</th></tr></thead>
-        <tbody>
-        ${list.map(i=>`<tr>
-          <td>${esc(i.cat)}</td><td>${esc(i.size)}</td>
-          <td><span class="tag ${i.color==='红色'?'red':'pink'}">${esc(i.color)}</span></td>
-          <td>${i.cab}</td><td>${arrJoin(i.rows)}</td><td>${arrJoin(i.cols)}</td>
-          <td>${esc(i.note||'')}</td>
-          <td><button class="btn btn-ghost btn-sm" onclick="openForm('${i.id}')">编辑</button>
-              <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="delItem('${i.id}')">删除</button></td>
-        </tr>`).join('')||'<tr><td colspan="8" class="muted">暂无数据</td></tr>'}
-        </tbody>
-      </table>
     </div>`;
+  const blocks=groups.map(g=>{
+    const collapsed=!!S.collapsed[g.cat];
+    const ghead=`<div class="grp-head" onclick="toggleGroup('${esc(g.cat)}')">
+          <span class="grp-dot" style="background:${catColor(g.cat)}"></span>
+          <span class="grp-name">${esc(g.cat)}</span>
+          <span class="grp-count">${g.items.length} 条</span>
+          <span class="grp-arrow">▼</span>
+        </div>`;
+    let gbody='';
+    if(!collapsed){
+      gbody=`<div class="grp-body"><table class="table">
+          <thead><tr><th>尺寸</th><th>颜色</th><th>柜号</th><th>行</th><th>列</th><th>备注</th><th>操作</th></tr></thead>
+          <tbody>${g.items.map(i=>`<tr>
+            <td>${esc(i.size)}</td>
+            <td><span class="tag ${i.color==='红色'?'red':'pink'}">${esc(i.color)}</span></td>
+            <td>${i.cab}</td><td>${arrJoin(i.rows)}</td><td>${arrJoin(i.cols)}</td>
+            <td>${esc(i.note||'')}</td>
+            <td><button class="btn btn-ghost btn-sm" onclick="openForm('${i.id}')">编辑</button>
+                <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="delItem('${i.id}')">删除</button></td>
+          </tr>`).join('')}</tbody>
+        </table></div>`;
+    }
+    return `<div class="grp ${collapsed?'collapsed':''}">${ghead}${gbody}</div>`;
+  }).join('');
+  body.innerHTML=head+(groups.length?blocks:'<div class="grp-empty">暂无匹配条目</div>');
+  if(S.focusKw){ const si=document.getElementById('kwInput'); if(si){ si.focus(); si.setSelectionRange(si.value.length,si.value.length); } S.focusKw=false; }
 }
 
 function adminCats(body){
@@ -653,6 +704,8 @@ function openForm(id){
   window._photoChanged=false;
   updatePhotoPreview();
   document.getElementById('lanTip').style.display='none';
+  const _rf=document.getElementById('fReplace'); if(_rf) _rf.checked=false;
+  const _rfield=document.getElementById('fReplaceField'); if(_rfield) _rfield.style.display='none';
   checkSlot();
   document.getElementById('mask').classList.add('show');
 }
@@ -729,13 +782,18 @@ function checkSlot(){
   document.querySelectorAll('#fCols label').forEach(l=>{const v=parseInt(l.querySelector('input').value);l.classList.toggle('occupied',occCols.has(v));});
   if(!rows.length||!cols.length){ tip.className='slot-tip'; tip.textContent=''; return; }
   const occ=slotOccupants(cab,rows,cols,S.editId);
+  const replaceField=document.getElementById('fReplaceField');
+  const replaceBox=document.getElementById('fReplace');
   if(occ.length){
     const d=occ[0].x;
     tip.className='slot-tip warn';
     tip.textContent='⚠ 所选位置已被占用：'+d.size+'（'+d.color+'），柜 '+cab+' 行 '+arrJoin(occ[0].rows)+' 列 '+arrJoin(occ[0].cols);
+    if(replaceField) replaceField.style.display='block';
   }else{
     tip.className='slot-tip ok';
     tip.textContent='所选位置可用';
+    if(replaceField) replaceField.style.display='none';
+    if(replaceBox) replaceBox.checked=false;
   }
 }
 function closeModal(){ document.getElementById('mask').classList.remove('show'); }
@@ -755,7 +813,10 @@ function saveItem(){
   const dup=DATA.items.find(x=>x.cat===cat&&normKey(x.size)===normKey(size)&&x.color===color&&x.id!==S.editId);
   if(dup){ alert('该「'+cat+' '+size+' '+color+'」已存在，请勿重复添加'); return; }
   const slot=slotOccupants(cab,rows,cols,S.editId);
-  if(slot.length){ const d=slot[0].x; alert('仓位冲突：柜 '+cab+' 行 '+arrJoin(slot[0].rows)+' 列 '+arrJoin(slot[0].cols)+' 已被 '+d.size+'（'+d.color+'）占用'); return; }
+  const replaceBox=document.getElementById('fReplace');
+  const doReplace=!!(replaceBox&&replaceBox.checked);
+  if(slot.length&&!doReplace){ const d=slot[0].x; alert('仓位冲突：柜 '+cab+' 行 '+arrJoin(slot[0].rows)+' 列 '+arrJoin(slot[0].cols)+' 已被 '+d.size+'（'+d.color+'）占用；如需覆盖请勾选「替换该仓位已有的 Tray」'); return; }
+  if(slot.length&&doReplace){ const oldIds=new Set(slot.map(o=>o.x.id)); DATA.items=DATA.items.filter(x=>!oldIds.has(x.id)); }
   const photo=window._photoChanged?window._photo:(window._origPhoto||'');
   const obj={cat,size,color,cab,rows,cols,note,photo};
   if(S.editId){
