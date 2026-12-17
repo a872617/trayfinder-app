@@ -165,6 +165,25 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .msg{padding:10px 14px;border-radius:8px;margin:10px 0;display:none}
 .msg.ok{background:#e6f4ea;color:#1a7f37;display:block}
 @media(max-width:820px){.result-grid{grid-template-columns:1fr}.result-flex{grid-template-columns:1fr}}
+/* 图片处理工具 */
+.pl-lab{display:grid;grid-template-columns:330px 1fr;gap:16px}
+.pl-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+.pl-drop{border:2px dashed var(--line);border-radius:12px;padding:24px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s}
+.pl-drop.over{border-color:var(--orange);background:#fff8ec}
+.pl-ctrl{margin:12px 0}
+.pl-ctrl label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px}
+.pl-ctrl label b{color:var(--orange)}
+.pl-ctrl input[type=range]{width:100%}
+.pl-check{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
+.pl-stage{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.pl-box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.pl-box .cap{font-size:13px;color:var(--muted)}
+.pl-box canvas{width:100%;border-radius:10px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/20px 20px}
+.pl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.pl-stat{font-size:12px;color:var(--muted);margin-top:10px}
+.pl-adv{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.pl-adv summary{cursor:pointer;font-size:13px;color:var(--muted)}
+@media(max-width:1000px){.pl-lab{grid-template-columns:1fr}.pl-stage{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -556,12 +575,16 @@ function renderAdmin(app){
     <div class="admin-tabs">
       <div class="tab ${S.adminTab==='items'?'active':''}" onclick="S.adminTab='items';render()"><span>Tray 条目</span></div>
       <div class="tab ${S.adminTab==='cats'?'active':''}" onclick="S.adminTab='cats';render()"><span>封装分类</span></div>
+      <div class="tab ${S.adminTab==='photo'?'active':''}" onclick="S.adminTab='photo';render()"><span>图片处理</span></div>
       <div class="tab ${S.adminTab==='sys'?'active':''}" onclick="S.adminTab='sys';render()"><span>柜子与数据</span></div>
+      <div class="tab ${S.adminTab==='advanced'?'active':''}" onclick="S.adminTab='advanced';render()"><span>高级</span></div>
     </div>
     <div id="adminBody"></div>`;
   const body=document.getElementById('adminBody');
   if(S.adminTab==='items') adminItems(body);
   else if(S.adminTab==='cats') adminCats(body);
+  else if(S.adminTab==='photo') adminPhoto(body);
+  else if(S.adminTab==='advanced') adminAdvanced(body);
   else adminSys(body);
 }
 
@@ -656,7 +679,11 @@ function adminSys(body){
         <div class="field"><label>每柜列数</label><input id="cfgCols" type="number" min="1" value="${DATA.cols}"></div>
       </div>
       <div style="margin-top:16px"><button class="btn btn-orange btn-sm" onclick="saveCfg()">保存布局</button></div>
-    </div>
+    </div>`;
+}
+
+function adminAdvanced(body){
+  body.innerHTML=`
     <div class="card">
       <h3 style="margin-bottom:14px">数据备份与恢复</h3>
       <div style="display:flex;flex-wrap:wrap;gap:10px">
@@ -690,6 +717,179 @@ function adminSys(body){
       <p class="muted" style="margin-top:12px" id="webTokenTip"></p>
     </div>`;
   if (isElectron) loadAutoLaunch(); else if(!hasBridge) loadWebToken();
+}
+
+/* ===================== 图片处理工具 ===================== */
+function adminPhoto(body){
+  body.innerHTML=`
+  <div class="pl-lab">
+    <div class="pl-panel">
+      <div class="pl-drop" id="plDrop">点击选择 或 拖拽 Tray 图片到这里<input type="file" id="plFile" accept="image/*" hidden></div>
+      <div class="pl-check"><input type="checkbox" id="plAutoCrop" checked> 自动裁掉白边 / 暗边</div>
+      <div class="pl-check"><input type="checkbox" id="plAutoEnh" checked> 自动亮度对比度拉伸</div>
+      <div class="pl-ctrl"><label>亮度 <b id="plVBright">0</b></label><input type="range" id="plBright" min="-100" max="100" value="0"></div>
+      <div class="pl-ctrl"><label>对比度 <b id="plVContrast">100</b></label><input type="range" id="plContrast" min="50" max="200" value="100"></div>
+      <div class="pl-ctrl"><label>饱和度 <b id="plVSat">100</b></label><input type="range" id="plSat" min="0" max="200" value="100"></div>
+      <div class="pl-ctrl"><label>旋转（度） <b id="plVRot">0</b></label><input type="range" id="plRot" min="-15" max="15" step="0.5" value="0"></div>
+      <div class="pl-ctrl"><label>去边灵敏度 <b id="plVEdge">12</b></label><input type="range" id="plEdge" min="2" max="40" value="12"></div>
+      <details class="pl-adv">
+        <summary>高级：四角透视矫正（梯形拉正）</summary>
+        <div class="pl-check"><input type="checkbox" id="plPersp"> 启用四点矫正</div>
+        <div class="muted" style="font-size:12px">勾选后在左图画布拖动四个角点，把倾斜的 Tray 对齐到矩形。</div>
+      </details>
+      <div class="pl-row">
+        <button class="btn btn-orange btn-sm" id="plDownload">下载处理后图片</button>
+        <button class="btn btn-ghost btn-sm" id="plReset">重置参数</button>
+      </div>
+      <div class="pl-stat" id="plStat">输出 360×760（9:19），JPG 压缩到预览清晰度</div>
+    </div>
+    <div class="pl-stage">
+      <div class="pl-box"><div class="cap">原图</div><canvas id="plSrc"></canvas></div>
+      <div class="pl-box"><div class="cap">处理后预览（9:19）</div><canvas id="plOut"></canvas></div>
+    </div>
+  </div>`;
+
+  const $=id=>document.getElementById(id);
+  const srcC=$("plSrc"),outC=$("plOut"),sctx=srcC.getContext("2d"),octx=outC.getContext("2d");
+  let img=null,srcPts=null,dragIdx=-1;
+
+  function borderColor(data,w,h){
+    const at=(x,y)=>{const i=(y*w+x)*4;return [data[i],data[i+1],data[i+2]];};
+    const pts=[at(2,2),at(w-3,2),at(2,h-3),at(w-3,h-3)];
+    return pts.reduce((a,p)=>[a[0]+p[0],a[1]+p[1],a[2]+p[2]],[0,0,0]).map(v=>v/4);
+  }
+  function detectCrop(id,thresh){
+    const {width:w,height:h,data}=id,bc=borderColor(data,w,h);
+    const diff=(x,y)=>{const i=(y*w+x)*4;return Math.abs(data[i]-bc[0])+Math.abs(data[i+1]-bc[1])+Math.abs(data[i+2]-bc[2]);};
+    let l=0,r=w-1,t=0,b=h-1;
+    const colOk=x=>{for(let y=0;y<h;y+=2)if(diff(x,y)>thresh)return true;return false;};
+    const rowOk=y=>{for(let x=0;x<w;x+=2)if(diff(x,y)>thresh)return true;return false;};
+    while(l<r&&!colOk(l))l++; while(r>l&&!colOk(r))r--;
+    while(t<b&&!rowOk(t))t++; while(b>t&&!rowOk(b))b--;
+    const pad=4;
+    return {x:Math.max(0,l-pad),y:Math.max(0,t-pad),w:r-l+1+pad*2,h:b-t+1+pad*2};
+  }
+  function autoStretch(id){
+    const {data}=id,gray=new Float32Array(data.length/4);
+    for(let i=0;i<gray.length;i++){const j=i*4;gray[i]=0.299*data[j]+0.587*data[j+1]+0.114*data[j+2];}
+    const s=Array.from(gray).sort((a,b)=>a-b);
+    const lo=s[Math.floor(s.length*0.01)],hi=s[Math.floor(s.length*0.99)]||255,scale=255/Math.max(1,hi-lo);
+    for(let i=0;i<gray.length;i++){const j=i*4;for(let k=0;k<3;k++)data[j+k]=Math.max(0,Math.min(255,(gray[i]-lo)*scale));}
+  }
+  function solveH(s,d){
+    const A=[],B=[];
+    for(let i=0;i<4;i++){const [x,y]=s[i],[u,v]=d[i];
+      A.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);B.push(u,v);}
+    const n=8,M=A.map((r,i)=>[...r,B[i]]);
+    for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+      [M[c],M[p]]=[M[p],M[c]];
+      for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k];}}
+    const h=M.map(r=>r[n]/r[n]);return [h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1];
+  }
+  function applyH(H,x,y){const z=H[6]*x+H[7]*y+1;return [(H[0]*x+H[1]*y+H[2])/z,(H[3]*x+H[4]*y+H[5])/z];}
+
+  function initPts(){
+    const w=img.width,h=img.height,pad=10;
+    srcPts=[[pad,pad],[w-pad,pad],[w-pad,h-pad],[pad,h-pad]];
+  }
+  function loadFile(f){
+    if(!f||!f.type.startsWith("image/"))return;
+    const url=URL.createObjectURL(f),im=new Image();
+    im.onload=()=>{img=im;URL.revokeObjectURL(url);initPts();render();};
+    im.src=url;
+  }
+
+  function render(){
+    if(!img)return;
+    let base=document.createElement("canvas");
+    if($("plPersp").checked){
+      base.width=img.width;base.height=img.height;
+      const b=base.getContext("2d");
+      const H=solveH(srcPts,[[0,0],[base.width,0],[base.width,base.height],[0,base.height]]);
+      const out=b.createImageData(base.width,base.height);
+      const tmp=document.createElement("canvas");tmp.width=img.width;tmp.height=img.height;
+      const t=tmp.getContext("2d");t.drawImage(img,0,0);
+      const sd=t.getImageData(0,0,tmp.width,tmp.height).data;
+      for(let y=0;y<base.height;y++)for(let x=0;x<base.width;x++){
+        const [sx,sy]=applyH(H,x,y);
+        if(sx<0||sy<0||sx>=tmp.width||sy>=tmp.height)continue;
+        const si=(Math.floor(sy)*tmp.width+Math.floor(sx))*4,oi=(y*base.width+x)*4;
+        out.data[oi]=sd[si];out.data[oi+1]=sd[si+1];out.data[oi+2]=sd[si+2];out.data[oi+3]=255;
+      }
+      b.putImageData(out,0,0);
+    }else{
+      base.width=img.width;base.height=img.height;
+      base.getContext("2d").drawImage(img,0,0);
+    }
+
+    let crop={x:0,y:0,w:base.width,h:base.height};
+    if($("plAutoCrop").checked) crop=detectCrop(base.getContext("2d").getImageData(0,0,base.width,base.height),+$("plEdge").value);
+
+    const rw=9,rh=19,target=rw/rh;
+    let tw=crop.w,th=crop.h,cur=crop.w/crop.h;
+    if(cur>target){tw=crop.h*target;}else{th=crop.w/target;}
+    const cx=crop.x+crop.w/2,cy=crop.y+crop.h/2;
+    const sx=Math.round(cx-tw/2),sy=Math.round(cy-th/2);
+
+    const rot=$("plRot").value*Math.PI/180;
+    const rw2=Math.abs(tw*Math.cos(rot))+Math.abs(th*Math.sin(rot));
+    const rh2=Math.abs(tw*Math.sin(rot))+Math.abs(th*Math.cos(rot));
+    const OUT_W=360,OUT_H=760,scale=Math.min(OUT_W/rw2,OUT_H/rh2);
+    outC.width=Math.round(rw2*scale);outC.height=Math.round(rh2*scale);
+    octx.fillStyle="#fff";octx.fillRect(0,0,outC.width,outC.height);
+
+    const bright=+$("plBright").value,contrast=+$("plContrast").value/100,sat=+$("plSat").value/100;
+    octx.filter=`brightness(${100+bright}%) contrast(${contrast*100}%) saturate(${sat*100}%)`;
+    octx.translate(outC.width/2,outC.height/2);octx.rotate(rot);
+    octx.drawImage(base,sx,sy,tw,th,-tw*scale/2,-th*scale/2,tw*scale,th*scale);
+    octx.setTransform(1,0,0,1,0,0);octx.filter="none";
+    if($("plAutoEnh").checked){const id=octx.getImageData(0,0,outC.width,outC.height);autoStretch(id);octx.putImageData(id,0,0);}
+
+    srcC.width=img.width>800?800:img.width;srcC.height=img.height*(srcC.width/img.width);
+    sctx.drawImage(img,0,0,srcC.width,srcC.height);
+    $("plStat").textContent=`输出 ${outC.width}×${outC.height}px · 9:19 · 裁剪框 ${Math.round(tw)}×${Math.round(th)}`;
+  }
+
+  function syncLabels(){
+    $("plVBright").textContent=$("plBright").value;
+    $("plVContrast").textContent=$("plContrast").value;
+    $("plVSat").textContent=$("plSat").value;
+    $("plVRot").textContent=$("plRot").value;
+    $("plVEdge").textContent=$("plEdge").value;
+  }
+  ["plBright","plContrast","plSat","plRot","plEdge"].forEach(id=>$(id).oninput=()=>{syncLabels();render();});
+  ["plAutoCrop","plAutoEnh","plPersp"].forEach(id=>$(id).onchange=render);
+  $("plDrop").onclick=()=>$("plFile").click();
+  $("plFile").onchange=()=>loadFile($("plFile").files[0]);
+  const drop=$("plDrop");
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add("over");};
+  drop.ondragleave=()=>drop.classList.remove("over");
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over");loadFile(e.dataTransfer.files[0]);};
+  $("plReset").onclick=()=>{
+    $("plBright").value=0;$("plContrast").value=100;$("plSat").value=100;$("plRot").value=0;$("plEdge").value=12;
+    $("plAutoCrop").checked=true;$("plAutoEnh").checked=true;$("plPersp").checked=false;
+    syncLabels();render();
+  };
+  $("plDownload").onclick=()=>{
+    const a=document.createElement("a");
+    a.download="tray-"+Date.now()+".jpg";
+    a.href=outC.toDataURL("image/jpeg",0.7);a.click();
+  };
+  srcC.addEventListener("mousedown",e=>{
+    if(!$("plPersp").checked||!srcPts)return;
+    const r=srcC.getBoundingClientRect();
+    const x=(e.clientX-r.left)*(img.width/srcC.width),y=(e.clientY-r.top)*(img.height/srcC.height);
+    srcPts.forEach((p,i)=>{if(Math.hypot(p[0]-x,p[1]-y)<20)dragIdx=i;});
+  });
+  window.addEventListener("mousemove",e=>{
+    if(dragIdx<0)return;
+    const r=srcC.getBoundingClientRect();
+    srcPts[dragIdx]=[Math.max(0,Math.min(img.width,(e.clientX-r.left)*(img.width/srcC.width))),
+                     Math.max(0,Math.min(img.height,(e.clientY-r.top)*(img.height/srcC.height)))];
+    render();
+  });
+  window.addEventListener("mouseup",()=>dragIdx=-1);
+  syncLabels();
 }
 
 /* ---------- 条目 CRUD ---------- */
