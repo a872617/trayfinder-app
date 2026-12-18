@@ -35,7 +35,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .btn:active{opacity:.8}
 .btn-orange{background:var(--orange);color:#fff}
 .btn-green{background:var(--green);color:#fff}
-.home-big{color:#fff}
+.home-big{color:#1a1a1a}
 .home-orange{background:#FCB316}
 .home-green{background:#BFD62F}
 .redo-btn{background:var(--orange);color:#6DACDF}
@@ -55,7 +55,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 #topTitle{text-align:right}
 .home-wrap .big{width:620px;max-width:86vw;height:112px;font-size:26px;font-weight:700}
 .cat-col{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:0}
-.cat-btn{width:300px;max-width:86vw;height:72px;margin:0 auto;border:none;border-radius:12px;font-size:20px;font-weight:700;cursor:pointer;color:#fff}
+.cat-btn{width:300px;max-width:86vw;height:72px;margin:0 auto;border:none;border-radius:12px;font-size:20px;font-weight:700;cursor:pointer;color:#1a1a1a}
 .size-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:14px;align-items:stretch}
 .list-grid{display:flex;gap:30px;margin-top:24px;justify-content:flex-start;align-items:flex-start;flex:1;min-height:0}
 .list-col{flex:none;width:388px;display:flex;flex-direction:column;justify-content:flex-start;gap:34px;min-width:0}
@@ -210,7 +210,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.92</span>
+      <span class="app-ver" id="appVer">Ver 1.3.93</span>
     </div>
   </div>
 </header>
@@ -311,9 +311,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121804;
+const BUILD=2026121805;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.92';
+const APP_VER='1.3.93';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -437,7 +437,10 @@ const TAG_RANGES={'29-19':[19,29],'17-13':[13,17],'12-10':[10,12],'10-8':[8,10],
 function sizeNum(s){const m=String(s).match(/(\d+(?:\.\d+)?)\*/);return m?parseFloat(m[1]):null}
 function jumpTag(tag){ S.tag=(S.tag===tag?null:tag); S.page=1; if(location.hash!=='#/sizes') location.hash='#/sizes'; else render(); }
 const PER=12;
-function go(hash){ location.hash=hash; }
+function go(hash){
+  if(location.hash===hash){ render(); }
+  else location.hash=hash;
+}
 
 /* ===================== 管理员密码（内建小键盘，密码 0202） ===================== */
 const ADMIN_PWD='0202';
@@ -513,6 +516,7 @@ function sortSizes(cat,sizes){
   });
 }
 function renderSizes(app){
+  if(!S.cat){ go('#/cat'); return; }
   let sizes=sortSizes(S.cat,[...new Set(DATA.items.filter(i=>i.cat===S.cat).map(i=>i.size))]);
   if(S.tag&&TAG_RANGES[S.tag]){const [lo,hi]=TAG_RANGES[S.tag];sizes=sizes.filter(s=>{const n=sizeNum(s);return n!=null&&n>=lo&&n<=hi})}
   const per=S.mode==='image'?5:15;
@@ -705,7 +709,7 @@ function adminItems(body){
             <td>${free?'<span class="muted">未分配</span>':i.cab}</td><td>${free?'—':arrJoin(i.rows)}</td><td>${free?'—':arrJoin(i.cols)}</td>
             <td>${esc(i.note||'')}</td>
             <td><button class="btn btn-ghost btn-sm" onclick="openForm('${i.id}')">${free?'分配仓位':'编辑'}</button>
-                ${free?'':`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="releaseItem('${i.id}')">撤仓位</button>`}</td>
+                ${free?`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteItem('${i.id}')">删除</button>`:`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="releaseItem('${i.id}')">撤仓位</button>`}</td>
           </tr>`;}).join('')}</tbody>
         </table></div>`;
     }
@@ -1214,6 +1218,13 @@ function releaseItem(id){
   if(!confirm('撤掉该 Tray 的仓位？尺寸将保留为未分配记录。')) return;
   const it=DATA.items.find(x=>x.id===id);
   if(it){ it.cab=null; it.rows=[]; it.cols=[]; }
+  saveData(); render();
+}
+function deleteItem(id){
+  const it=DATA.items.find(x=>x.id===id);
+  if(!it) return;
+  if(!confirm(`删除 ${it.color}「${it.size}」这条占位记录？仅删此条，不改动尺寸管理。`)) return;
+  DATA.items=DATA.items.filter(x=>x.id!==id);
   saveData(); render();
 }
 
