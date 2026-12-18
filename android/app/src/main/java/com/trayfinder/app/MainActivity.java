@@ -1,9 +1,12 @@
 package com.trayfinder.app;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -11,6 +14,8 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.content.ContentResolver;
+import android.provider.MediaStore;
 
 import org.json.JSONObject;
 
@@ -19,6 +24,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -243,6 +249,34 @@ public class MainActivity extends Activity {
                 HttpResp r = github("PUT", api, body.toString());
                 if (r.status >= 200 && r.status < 300) return "{\"ok\":true}";
                 return "{\"ok\":false,\"message\":\"HTTP " + r.status + "\"}";
+            } catch (Exception e) {
+                return "{\"ok\":false,\"message\":\"" + e.getMessage() + "\"}";
+            }
+        }
+
+        /** 保存网页传来的 dataURL 图片到系统相册/Pictures，供 WebView 下载图片 */
+        @JavascriptInterface
+        public String saveImage(String dataUrl, String name) {
+            try {
+                String b64 = dataUrl;
+                int idx = dataUrl.indexOf(",");
+                if (idx >= 0) b64 = dataUrl.substring(idx + 1);
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                String fname = (name == null || name.isEmpty()) ? ("tray_" + System.currentTimeMillis() + ".jpg") : name;
+                ContentResolver cr = getContentResolver();
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, fname);
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/TrayFinder");
+                }
+                Uri uri = cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (uri == null) return "{\"ok\":false,\"message\":\"存储不可用\"}";
+                OutputStream os = cr.openOutputStream(uri);
+                if (os == null) return "{\"ok\":false,\"message\":\"无法写入\"}";
+                os.write(bytes);
+                os.close();
+                return "{\"ok\":true}";
             } catch (Exception e) {
                 return "{\"ok\":false,\"message\":\"" + e.getMessage() + "\"}";
             }

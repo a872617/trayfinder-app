@@ -1039,9 +1039,15 @@ function adminPhoto(body){
     syncLabels();render();
   };
   $("plDownload").onclick=()=>{
-    const a=document.createElement("a");
-    a.download="tray-"+Date.now()+".jpg";
-    a.href=outC.toDataURL("image/jpeg",0.7);a.click();
+    const url=outC.toDataURL("image/jpeg",0.7);
+    const name="tray-"+Date.now()+".jpg";
+    if(window.AndroidBridge&&window.AndroidBridge.saveImage){
+      try{ const r=JSON.parse(AndroidBridge.saveImage(url,name));
+        alert(r.ok?'已保存到相册/Pictures':'保存失败：'+(r.message||''));
+      }catch(e){ alert('保存失败：'+(e.message||e)); }
+    }else{
+      const a=document.createElement("a");a.download=name;a.href=url;a.click();
+    }
   };
   function fillTargets(){
     $("plTarget").innerHTML='<option value="">— 仅下载，不关联条目 —</option>'+
