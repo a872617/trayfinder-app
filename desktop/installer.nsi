@@ -1,11 +1,11 @@
 Unicode true
 Name "次品 Color Tray 查找系统"
-VIProductVersion "1.0.9.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "次品 Color Tray 查找系统"
-VIAddVersionKey "FileVersion" "1.0.9"
+VIAddVersionKey "FileVersion" "1.1.0"
 Icon "build/icon.ico"
 UninstallIcon "build/icon.ico"
-OutFile "dist/次品ColorTray查找系统_1.0.9_setup.exe"
+OutFile "dist/次品ColorTray查找系统_1.1.0_setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\次品 Color Tray 查找系统"
 InstallDirRegKey HKCU "Software\TrayFinder" "InstallDir"
 RequestExecutionLevel user
