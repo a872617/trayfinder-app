@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const https = require('https');
 const path = require('path');
+const fs = require('fs');
 
 /* ===== 云端仓库配置（令牌打包时注入，源码保持占位符） ===== */
 const OWNER = 'a872617';
@@ -93,10 +94,47 @@ ipcMain.handle('shell:reload', () => {
   return { ok: true };
 });
 
+/* ===== 启动提速：本地壳先渲染秒开，后台静默比对线上 BUILD，更高才切换 ===== */
+function readBuildFromFile(p) {
+  try { const m = fs.readFileSync(p, 'utf8').match(/const\s+BUILD\s*=\s*(\d+)/); return m ? parseInt(m[1]) : 0; }
+  catch (e) { return 0; }
+}
+function httpGetText(targetUrl, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(targetUrl);
+    const req = https.request({
+      host: u.hostname, path: u.pathname + u.search, method: 'GET',
+      headers: { 'User-Agent': 'TrayFinder-Desktop', 'Accept': 'text/html' },
+      timeout: timeoutMs
+    }, res => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        return httpGetText(new URL(res.headers.location, u).href, timeoutMs).then(resolve, reject);
+      }
+      let chunks = ''; res.on('data', d => chunks += d); res.on('end', () => resolve(chunks));
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.end();
+  });
+}
+async function silentShellCheck(win, localFile) {
+  try {
+    const localBuild = readBuildFromFile(localFile);
+    const html = await httpGetText(REMOTE_URL, 8000);
+    const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
+    if (!m) return;
+    const remoteBuild = parseInt(m[1]);
+    if (remoteBuild > localBuild && !win.isDestroyed()) {
+      win.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(() => {});
+    }
+  } catch (e) { /* 离线/超时：保持本地壳 */ }
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280, height: 760, minWidth: 1024, minHeight: 640,
     fullscreen: true,
+    show: false,
     icon: path.join(__dirname, 'build', 'icon.ico'),
     backgroundColor: '#ffffff',
     webPreferences: {
@@ -110,11 +148,15 @@ function createWindow() {
   mainWindow = win;
   const localFile = path.join(__dirname, 'app', 'index.html');
   let booted = false;
+  win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
   const fallback = () => { if (booted) return; booted = true; win.loadFile(localFile); };
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (isMain && code !== -3) fallback();   // -3 为导航中止(重载/跳转)，不视为失败
   });
-  win.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(fallback);
+  // 本地打包壳立即渲染，避免启动白屏等待网络
+  win.loadFile(localFile);
+  // 后台静默探活线上壳，BUILD 更高再切换
+  silentShellCheck(win, localFile);
 }
 
 app.whenReady().then(() => {
