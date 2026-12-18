@@ -211,7 +211,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.98</span>
+      <span class="app-ver" id="appVer">Ver 1.3.99</span>
     </div>
   </div>
 </header>
@@ -254,6 +254,12 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     <div class="form-grid">
       <div class="field" id="sizeCatField" style="grid-column:1/-1"><label>封装形式</label><select id="sizeCat"></select></div>
       <div class="field" style="grid-column:1/-1"><label>尺寸名称</label><input id="sizeName" placeholder="如 BGA 21*21"></div>
+      <div class="field" id="sizeColorField" style="grid-column:1/-1"><label>颜色（可多选）</label>
+        <div class="chk-group">
+          <label><input type="checkbox" value="粉色" checked>粉色</label>
+          <label><input type="checkbox" value="红色" checked>红色</label>
+        </div>
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeSizeModal()">取消</button>
@@ -296,9 +302,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121810;
+const BUILD=2026121811;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.98';
+const APP_VER='1.3.99';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -1185,6 +1191,7 @@ function openRenameSize(cat,size){
   fillSelect('sizeCat',DATA.categories,cat);
   document.getElementById('sizeCat').disabled=true;
   document.getElementById('sizeName').value=size;
+  document.getElementById('sizeColorField').style.display='none';
   document.getElementById('sizeMask').classList.add('show');
 }
 function openAddSize(){
@@ -1193,6 +1200,8 @@ function openAddSize(){
   fillSelect('sizeCat',DATA.categories,DATA.categories[0]||'');
   document.getElementById('sizeCat').disabled=false;
   document.getElementById('sizeName').value='';
+  document.getElementById('sizeColorField').style.display='';
+  document.querySelectorAll('#sizeColorField input').forEach(c=>c.checked=true);
   document.getElementById('sizeMask').classList.add('show');
 }
 function closeSizeModal(){ document.getElementById('sizeMask').classList.remove('show'); }
@@ -1206,7 +1215,9 @@ function confirmSizeModal(){
     DATA.items.forEach(i=>{ if(i.cat===cat&&i.size===old) i.size=v; });
   }else{
     if(existingSizes(cat).some(s=>normKey(s)===normKey(v))){ alert('该尺寸在「'+cat+'」下已存在，请勿重复添加'); return; }
-    DATA.colors.forEach(color=>{
+    const colors=[...document.querySelectorAll('#sizeColorField input:checked')].map(c=>c.value);
+    if(!colors.length){ alert('请至少选择一种颜色'); return; }
+    colors.forEach(color=>{
       DATA.items.push({id:uid(),cat,size:v,color,cab:null,rows:[],cols:[],note:'',photo:''});
     });
   }
