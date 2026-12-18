@@ -25,12 +25,9 @@
       "output": "dist"
     },
     "win": {
-      "target": ["portable"],
+      "target": ["dir", "zip"],
       "icon": "build/icon.ico",
       "electronLanguages": ["zh-CN", "en-US"]
-    },
-    "portable": {
-      "artifactName": "次品 Color Tray 查找系统_${version}.exe"
     }
   }
 }

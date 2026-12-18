@@ -82,10 +82,25 @@ ipcMain.handle('win:toggleFullscreen', () => {
 });
 ipcMain.handle('win:exitFullscreen', () => {
   if (!mainWindow) return { fullscreen: false };
-  mainWindow.focus();
-  if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false);
-  if (mainWindow.isMaximized()) mainWindow.unmaximize();
-  mainWindow.setBounds({ x: 80, y: 60, width: 1280, height: 760 });
+  const win = mainWindow;
+  win.focus();
+  const applyBounds = () => {
+    if (win.isDestroyed()) return;
+    if (win.isMaximized()) win.unmaximize();
+    win.setBounds({ x: 80, y: 60, width: 1280, height: 760 });
+  };
+  // Windows 下退出全屏/最大化都是异步切换，同步的 setBounds 会被系统
+  // 按旧尺寸回写覆盖，必须等对应事件完成后再恢复窗口大小。
+  if (win.isFullScreen()) {
+    win.once('leave-full-screen', applyBounds);
+    win.setFullScreen(false);
+  } else if (win.isMaximized()) {
+    win.once('unmaximize', applyBounds);
+    win.unmaximize();
+  } else {
+    applyBounds();
+  }
+  setTimeout(() => { if (!win.isDestroyed() && !win.isFullScreen() && !win.isMaximized()) applyBounds(); }, 250);
   return { fullscreen: false };
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
