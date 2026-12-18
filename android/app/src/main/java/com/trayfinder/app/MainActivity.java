@@ -120,7 +120,9 @@ public class MainActivity extends Activity {
     }
 
     /** 后台拉取最新界面壳：版本更新才写缓存并本次启动自动重载；相同/更旧则保留本地 */
-    private void checkUpdate() {
+    private void checkUpdate() { checkUpdate(false); }
+
+    private void checkUpdate(final boolean force) {
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -139,6 +141,13 @@ public class MainActivity extends Activity {
                                     reloaded = true;
                                     web.loadUrl("file://" + cacheFile.getAbsolutePath());
                                 }
+                            }
+                        });
+                    } else if (force && cacheFile.length() > 1000) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                web.loadUrl("file://" + cacheFile.getAbsolutePath());
                             }
                         });
                     }
@@ -200,7 +209,8 @@ public class MainActivity extends Activity {
     private void injectBridge() {
         String js = "window.trayBridge={isElectron:false,canWrite:true,"
                 + "cloudGet:function(){return JSON.parse(AndroidBridge.cloudGet());},"
-                + "cloudPut:function(p){return JSON.parse(AndroidBridge.cloudPut(p));}};";
+                + "cloudPut:function(p){return JSON.parse(AndroidBridge.cloudPut(p));},"
+                + "reloadShell:function(){return JSON.parse(AndroidBridge.reloadShell());}};";
         web.evaluateJavascript(js, null);
     }
 
@@ -252,6 +262,19 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "{\"ok\":false,\"message\":\"" + e.getMessage() + "\"}";
             }
+        }
+
+        /** 网页手动触发：重新拉取线上最新壳并切换 */
+        @JavascriptInterface
+        public String reloadShell() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    reloaded = false;
+                    checkUpdate(true);
+                }
+            });
+            return "{\"ok\":true}";
         }
 
         /** 保存网页传来的 dataURL 图片到系统相册/Pictures，供 WebView 下载图片 */
