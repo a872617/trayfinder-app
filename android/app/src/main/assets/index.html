@@ -211,7 +211,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.99</span>
+      <span class="app-ver" id="appVer">Ver 1.3.100</span>
     </div>
   </div>
 </header>
@@ -302,9 +302,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121811;
+const BUILD=2026121812;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.99';
+const APP_VER='1.3.100';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -1104,31 +1104,37 @@ function refreshSizes(){
   const opts=existingSizes(cat).map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
   document.getElementById('fSize').innerHTML=opts||'<option value="">（无已有尺寸）</option>';
 }
-function slotOccupants(cab,rows,cols,excludeId){
+function slotOccupants(cab,rows,cols,excludeId,curCat,curColor){
   const res=[];
   DATA.items.forEach(x=>{
     if(x.id===excludeId||x.cab!==cab) return;
     const rr=(x.rows||[]).filter(r=>rows.includes(r));
     const cc=(x.cols||[]).filter(c=>cols.includes(c));
-    if(rr.length&&cc.length) res.push({x,rows:rr,cols:cc});
+    if(!(rr.length&&cc.length)) return;
+    // Exception: within Special category, pink and red trays may share one cell
+    if(curCat==='特殊'&&x.cat==='特殊'&&x.color!==curColor) return;
+    res.push({x,rows:rr,cols:cc});
   });
   return res;
 }
 function checkSlot(){
   const tip=document.getElementById('slotTip');
   const cab=parseInt(document.getElementById('fCab').value)||0;
+  const curCat=document.getElementById('fCat').value;
+  const curColor=document.getElementById('fColor').value;
   const rows=[...document.querySelectorAll('#fRows input:checked')].map(c=>parseInt(c.value));
   const cols=[...document.querySelectorAll('#fCols input:checked')].map(c=>parseInt(c.value));
   const occRows=new Set(), occCols=new Set();
   DATA.items.forEach(x=>{
     if(x.id===S.editId||x.cab!==cab) return;
+    if(curCat==='特殊'&&x.cat==='特殊'&&x.color!==curColor) return;
     (x.rows||[]).forEach(r=>occRows.add(r));
     (x.cols||[]).forEach(c=>occCols.add(c));
   });
   document.querySelectorAll('#fRows label').forEach(l=>{const v=parseInt(l.querySelector('input').value);l.classList.toggle('occupied',occRows.has(v));});
   document.querySelectorAll('#fCols label').forEach(l=>{const v=parseInt(l.querySelector('input').value);l.classList.toggle('occupied',occCols.has(v));});
   if(!rows.length||!cols.length){ tip.className='slot-tip'; tip.textContent=''; return; }
-  const occ=slotOccupants(cab,rows,cols,S.editId);
+  const occ=slotOccupants(cab,rows,cols,S.editId,curCat,curColor);
   const replaceField=document.getElementById('fReplaceField');
   const replaceBox=document.getElementById('fReplace');
   if(occ.length){
@@ -1157,7 +1163,7 @@ function saveItem(){
   if(!size){ alert('请选择封装尺寸'); return; }
   if(!rows.length){ alert('请至少选择一行'); return; }
   if(!cols.length){ alert('请至少选择一列'); return; }
-  const slot=slotOccupants(cab,rows,cols,S.editId);
+  const slot=slotOccupants(cab,rows,cols,S.editId,cat,color);
   const replaceBox=document.getElementById('fReplace');
   const doReplace=!!(replaceBox&&replaceBox.checked);
   if(slot.length&&!doReplace){ const d=slot[0].x; alert('仓位冲突：柜 '+cab+' 行 '+arrJoin(slot[0].rows)+' 列 '+arrJoin(slot[0].cols)+' 已被 '+d.size+'（'+d.color+'）占用；如需覆盖请勾选「替换该仓位已有的 Tray」'); return; }
