@@ -36,6 +36,9 @@
       "createStartMenuShortcut": true,
       "perMachine": false,
       "artifactName": "次品ColorTray查找系统_${version}_setup.exe"
+    },
+    "toolsets": {
+      "wine": "1.0.1"
     }
   }
 }
