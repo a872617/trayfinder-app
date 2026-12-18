@@ -210,7 +210,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.93</span>
+      <span class="app-ver" id="appVer">Ver 1.3.94</span>
     </div>
   </div>
 </header>
@@ -311,9 +311,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121805;
+const BUILD=2026121806;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.93';
+const APP_VER='1.3.94';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -569,7 +569,7 @@ function renderResult(app){
   const list=matchItems(S.cat,S.size,S.color).filter(i=>i.cab!=null&&(i.rows||[]).length&&(i.cols||[]).length);
   if(!list.length){
     app.innerHTML=`<div class="card" style="margin-top:30px"><h2>未找到对应 Tray 仓位</h2><p class="muted" style="margin-top:10px">该组合尚未录入，可在「数据管理」中添加。</p>
-      <div style="margin-top:20px;display:flex;gap:10px"><button class="nav-link" onclick="go('#/sizes')">返回尺寸列表</button><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div></div>`;
+      <div style="margin-top:20px;display:flex;gap:10px;justify-content:flex-end"><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div></div>`;
     return;
   }
   // 汇总行/列
@@ -596,7 +596,7 @@ function renderResult(app){
     .map(n=>{ const cls=n===S.activeCab?'active':(cabSet.has(n)?'has':''); return `<button class="cab-btn ${cls}" onclick="S.activeCab=${n};render()"><span>${n}号柜</span></button>`; }).join('');
 
   app.innerHTML=`
-    <div class="top-bar"><button class="nav-link" onclick="go('#/sizes')">← 返回</button><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div>
+    <div class="top-bar" style="justify-content:flex-end"><button class="btn redo-btn" onclick="go('#/sizes')">重新选择</button></div>
     <div class="result-flex">
       <div class="cabinet">
         <div class="big-cell">备用 Tray</div>
