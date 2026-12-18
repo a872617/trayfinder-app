@@ -211,7 +211,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.97</span>
+      <span class="app-ver" id="appVer">Ver 1.3.98</span>
     </div>
   </div>
 </header>
@@ -229,13 +229,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     <h3 id="modalTitle">新增 Tray 条目</h3>
     <div class="form-grid">
       <div class="field"><label>封装形式</label><select id="fCat" onchange="refreshSizes()"></select></div>
-      <div class="field" style="grid-column:1/-1"><label>封装尺寸</label>
-        <div class="inline-row">
-          <select id="fSize"></select>
-          <input id="newSize" placeholder="新尺寸">
-          <button type="button" class="btn btn-ghost btn-sm" onclick="addSize()">新增</button>
-        </div>
-      </div>
+      <div class="field" style="grid-column:1/-1"><label>封装尺寸</label><select id="fSize"></select></div>
       <div class="field"><label>颜色</label><select id="fColor"></select></div>
       <div class="field"><label>柜号</label><select id="fCab" onchange="checkSlot()"></select></div>
       <div class="field" style="grid-column:1/-1"><label>行（可多选）</label><div id="fRows" class="chk-group"></div></div>
@@ -245,18 +239,6 @@ header.topbar .ver{color:var(--muted);font-size:12px}
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fReplace"> 替换该仓位已有的 Tray（覆盖旧条目）</label>
       </div>
       <div class="field" style="grid-column:1/-1"><label>备注</label><textarea id="fNote" rows="2"></textarea></div>
-      <div class="field" style="grid-column:1/-1">
-        <label>Tray 照片（可选）</label>
-        <div class="photo-edit">
-          <img id="fPhotoPreview" class="photo-preview" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" style="display:none">
-          <div class="photo-btns">
-            <input id="fPhoto" type="file" accept="image/*">
-            <button type="button" class="btn btn-blue btn-sm" onclick="openLanPanel()">局域网上传</button>
-            <button type="button" class="btn btn-ghost btn-sm" onclick="clearPhoto()">移除图片</button>
-          </div>
-        </div>
-        <div id="lanTip" class="lan-tip" style="display:none"></div>
-      </div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">取消</button>
@@ -268,16 +250,18 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 <!-- 尺寸编辑弹窗 -->
 <div class="modal-mask" id="sizeMask">
   <div class="modal" style="max-width:360px">
-    <h3>编辑尺寸</h3>
+    <h3 id="sizeModalTitle">编辑尺寸</h3>
     <div class="form-grid">
+      <div class="field" id="sizeCatField" style="grid-column:1/-1"><label>封装形式</label><select id="sizeCat"></select></div>
       <div class="field" style="grid-column:1/-1"><label>尺寸名称</label><input id="sizeName" placeholder="如 BGA 21*21"></div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeSizeModal()">取消</button>
-      <button class="btn btn-orange" onclick="confirmRenameSize()">保存</button>
+      <button class="btn btn-orange" onclick="confirmSizeModal()">保存</button>
     </div>
   </div>
 </div>
+<input type="file" id="sizePhotoFile" accept="image/*" style="display:none">
 
 <!-- 管理员密码验证（内建小键盘） -->
 <div id="pwdMask" onclick="if(event.target===this)closePwd()">
@@ -312,9 +296,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121809;
+const BUILD=2026121810;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.97';
+const APP_VER='1.3.98';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -751,6 +735,7 @@ function adminSizes(body){
   const head=`<div class="toolbar">
       <input type="search" id="kwInput" placeholder="搜索分类 / 尺寸…" value="${esc(S.kw)}" oninput="onKw(this)">
       <button class="btn btn-blue btn-sm" onclick="cycleSizeSort()">${sortLabel}</button>
+      <button class="btn btn-orange" onclick="openAddSize()">＋ 新增尺寸</button>
     </div>`;
   const blocks=groups.map(g=>{
     const collapsed=!!S.collapsed[g.cat];
@@ -772,6 +757,7 @@ function adminSizes(body){
               <td>${red?'<span class="tag red">已分配</span>':'<span class="muted">—</span>'}</td>
               <td>${its.length}</td>
               <td><button class="btn btn-ghost btn-sm" onclick="openRenameSize('${esc(g.cat)}','${esc(size)}')">编辑</button>
+              <button class="btn btn-ghost btn-sm" onclick="pickSizePhoto('${esc(g.cat)}','${esc(size)}')">传图</button>
               <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSize('${esc(g.cat)}','${esc(size)}')">删除</button></td></tr>`;
           }).join('')}</tbody></table></div>`;
     }
@@ -1089,37 +1075,10 @@ function openForm(id){
   fillChk('fRows',DATA.rows,it?it.rows:[]);
   fillChk('fCols',DATA.cols,it?it.cols:[]);
   document.getElementById('fNote').value=it?it.note:'';
-  document.getElementById('newSize').value='';
-  document.getElementById('fPhoto').value='';
-  window._origPhoto=it?it.photo||'':'';
-  window._photo=it?(it.photo||findPhoto(it.size)):'';
-  window._photoChanged=false;
-  updatePhotoPreview();
-  document.getElementById('lanTip').style.display='none';
   const _rf=document.getElementById('fReplace'); if(_rf) _rf.checked=false;
   const _rfield=document.getElementById('fReplaceField'); if(_rfield) _rfield.style.display='none';
   checkSlot();
   document.getElementById('mask').classList.add('show');
-}
-function updatePhotoPreview(){
-  const prev=document.getElementById('fPhotoPreview');
-  if(window._photo){ prev.src=window._photo; prev.style.display='block'; }
-  else{ prev.style.display='none'; }
-}
-function clearPhoto(){
-  window._photo='';
-  window._photoChanged=true;
-  document.getElementById('fPhoto').value='';
-  updatePhotoPreview();
-}
-function openLanPanel(){
-  const tip=document.getElementById('lanTip');
-  const isHttp=location.protocol.startsWith('http');
-  const url=isHttp?(location.origin+location.pathname):'';
-  tip.style.display='block';
-  tip.innerHTML=isHttp
-    ? '其他设备连接同一 WiFi 后，用浏览器打开：<b>'+esc(url)+'</b>，在对应条目表单中选择照片即可。<br>（设备扫描/自动配对需配套本地服务，当前为入口占位。）'
-    : '当前为本地离线打开，局域网上传暂不可用。将本页面部署到局域网服务器后，其他设备访问本页即可选图；设备扫描/自动配对需配套本地服务，当前为入口占位。';
 }
 function fillSelect(id,arr,sel){
   document.getElementById(id).innerHTML=arr.map(v=>`<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
@@ -1138,16 +1097,6 @@ function refreshSizes(){
   const cur=document.getElementById('fSize').value;
   const opts=existingSizes(cat).map(s=>`<option ${s===cur?'selected':''}>${esc(s)}</option>`).join('');
   document.getElementById('fSize').innerHTML=opts||'<option value="">（无已有尺寸）</option>';
-}
-function addSize(){
-  const inp=document.getElementById('newSize');
-  const v=inp.value.trim();
-  if(!v){ alert('请输入新尺寸'); return; }
-  const cat=document.getElementById('fCat').value;
-  if(existingSizes(cat).some(s=>normKey(s)===normKey(v))){ alert('该尺寸在「'+cat+'」下已存在，请勿重复添加'); return; }
-  const sel=document.getElementById('fSize');
-  const opt=document.createElement('option'); opt.value=v; opt.textContent=v; sel.appendChild(opt); sel.value=v;
-  inp.value='';
 }
 function slotOccupants(cab,rows,cols,excludeId){
   const res=[];
@@ -1199,7 +1148,7 @@ function saveItem(){
   const cols=[...document.querySelectorAll('#fCols input:checked')].map(c=>parseInt(c.value));
   const note=document.getElementById('fNote').value.trim();
   if(!cat){ alert('请选择封装形式'); return; }
-  if(!size){ alert('请选择或新增封装尺寸'); return; }
+  if(!size){ alert('请选择封装尺寸'); return; }
   if(!rows.length){ alert('请至少选择一行'); return; }
   if(!cols.length){ alert('请至少选择一列'); return; }
   const slot=slotOccupants(cab,rows,cols,S.editId);
@@ -1207,12 +1156,11 @@ function saveItem(){
   const doReplace=!!(replaceBox&&replaceBox.checked);
   if(slot.length&&!doReplace){ const d=slot[0].x; alert('仓位冲突：柜 '+cab+' 行 '+arrJoin(slot[0].rows)+' 列 '+arrJoin(slot[0].cols)+' 已被 '+d.size+'（'+d.color+'）占用；如需覆盖请勾选「替换该仓位已有的 Tray」'); return; }
   if(slot.length&&doReplace){ const oldIds=new Set(slot.map(o=>o.x.id)); DATA.items=DATA.items.filter(x=>!oldIds.has(x.id)); }
-  const photo=window._photoChanged?window._photo:(window._origPhoto||'');
-  const obj={cat,size,color,cab,rows,cols,note,photo};
+  const obj={cat,size,color,cab,rows,cols,note};
   if(S.editId){
     const it=DATA.items.find(x=>x.id===S.editId); Object.assign(it,obj);
   }else{
-    obj.id=uid(); DATA.items.push(obj);
+    obj.id=uid(); obj.photo=''; DATA.items.push(obj);
   }
   saveData(); closeModal(); render();
 }
@@ -1232,17 +1180,36 @@ function deleteItem(id){
 
 /* ---------- 尺寸管理 ---------- */
 function openRenameSize(cat,size){
-  S.sizeEdit={cat,old:size};
+  S.sizeEdit={mode:'rename',cat,old:size};
+  document.getElementById('sizeModalTitle').textContent='编辑尺寸';
+  fillSelect('sizeCat',DATA.categories,cat);
+  document.getElementById('sizeCat').disabled=true;
   document.getElementById('sizeName').value=size;
   document.getElementById('sizeMask').classList.add('show');
 }
+function openAddSize(){
+  S.sizeEdit={mode:'add'};
+  document.getElementById('sizeModalTitle').textContent='新增尺寸';
+  fillSelect('sizeCat',DATA.categories,DATA.categories[0]||'');
+  document.getElementById('sizeCat').disabled=false;
+  document.getElementById('sizeName').value='';
+  document.getElementById('sizeMask').classList.add('show');
+}
 function closeSizeModal(){ document.getElementById('sizeMask').classList.remove('show'); }
-function confirmRenameSize(){
+function confirmSizeModal(){
   const v=document.getElementById('sizeName').value.trim();
   if(!v){ alert('请输入尺寸名称'); return; }
-  const {cat,old}=S.sizeEdit;
-  if(existingSizes(cat).some(s=>normKey(s)===normKey(v)&&s!==old)){ alert('该尺寸在「'+cat+'」下已存在'); return; }
-  DATA.items.forEach(i=>{ if(i.cat===cat&&i.size===old) i.size=v; });
+  const cat=document.getElementById('sizeCat').value;
+  if(S.sizeEdit.mode==='rename'){
+    const old=S.sizeEdit.old;
+    if(existingSizes(cat).some(s=>normKey(s)===normKey(v)&&s!==old)){ alert('该尺寸在「'+cat+'」下已存在'); return; }
+    DATA.items.forEach(i=>{ if(i.cat===cat&&i.size===old) i.size=v; });
+  }else{
+    if(existingSizes(cat).some(s=>normKey(s)===normKey(v))){ alert('该尺寸在「'+cat+'」下已存在，请勿重复添加'); return; }
+    DATA.colors.forEach(color=>{
+      DATA.items.push({id:uid(),cat,size:v,color,cab:null,rows:[],cols:[],note:'',photo:''});
+    });
+  }
   saveData(); closeSizeModal(); render();
 }
 function deleteSize(cat,size){
@@ -1250,6 +1217,21 @@ function deleteSize(cat,size){
   if(!confirm(`确认删除尺寸「${size}」及其 ${n} 条仓位记录？此操作不可恢复。`)) return;
   DATA.items=DATA.items.filter(i=>!(i.cat===cat&&i.size===size));
   saveData(); render();
+}
+function pickSizePhoto(cat,size){
+  S.sizePhotoTarget={cat,size};
+  const inp=document.getElementById('sizePhotoFile');
+  inp.value=''; inp.click();
+}
+function compressPhoto(file,cb){
+  const reader=new FileReader();
+  reader.onload=ev=>{ const img=new Image();
+    img.onload=()=>{ const c=document.createElement('canvas');
+      const w=240,h=Math.max(1,Math.round(240*img.height/img.width));
+      c.width=w;c.height=h; c.getContext('2d').drawImage(img,0,0,w,h);
+      cb(c.toDataURL('image/jpeg',0.8)); };
+    img.src=ev.target.result; };
+  reader.readAsDataURL(file);
 }
 
 /* ---------- 分类 ---------- */
@@ -1337,18 +1319,15 @@ function resetDefault(){
   localStorage.removeItem(LS_KEY); DATA=defaultData(); render();
 }
 
-/* 照片压缩上传 */
+/* size-manage photo upload: bind image to all items of that size */
 document.addEventListener('change',e=>{
-  if(e.target.id!=='fPhoto') return;
+  if(e.target.id!=='sizePhotoFile') return;
   const f=e.target.files[0]; if(!f) return;
-  const reader=new FileReader();
-  reader.onload=ev=>{ const img=new Image();
-    img.onload=()=>{ const c=document.createElement('canvas');
-      const w=240,h=Math.round(240*img.height/img.width);
-      c.width=240;c.height=h; c.getContext('2d').drawImage(img,0,0,240,h);
-      window._photo=c.toDataURL('image/jpeg',0.8); window._photoChanged=true; updatePhotoPreview(); };
-    img.src=ev.target.result; };
-  reader.readAsDataURL(f);
+  compressPhoto(f,url=>{
+    const t=S.sizePhotoTarget||{};
+    DATA.items.forEach(i=>{ if(i.cat===t.cat&&i.size===t.size) i.photo=url; });
+    saveData(); render();
+  });
 });
 
 /* ===================== 空闲屏保：黑底 logo 随机轨迹移动 ===================== */
