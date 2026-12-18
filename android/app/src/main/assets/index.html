@@ -210,7 +210,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
     </div>
     <div style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">
       <span class="page-title" id="topTitle">次品 Color Tray 查找系统</span>
-      <span class="app-ver" id="appVer">Ver 1.3.91</span>
+      <span class="app-ver" id="appVer">Ver 1.3.92</span>
     </div>
   </div>
 </header>
@@ -311,9 +311,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121803;
+const BUILD=2026121804;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.91';
+const APP_VER='1.3.92';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -653,6 +653,26 @@ function sortGroupItems(items,cat){
   }
   return arr;
 }
+function sortSizes(cat,sizes){
+  const arr=[...sizes];
+  if(S.sizeSort==='asc'||S.sizeSort==='desc'){
+    arr.sort((a,b)=>{
+      const na=sizeNum(a), nb=sizeNum(b);
+      const av=na==null?Infinity:na, bv=nb==null?Infinity:nb;
+      const d=av-bv;
+      return S.sizeSort==='asc'?d:-d;
+    });
+  }else{
+    const order=SORT_ORDER[cat]||[]; const idx={};
+    order.forEach((s,i)=>idx[normKey(s)]=i);
+    arr.sort((a,b)=>{
+      const ia=idx[normKey(a)]??Infinity, ib=idx[normKey(b)]??Infinity;
+      if(ia!==ib) return ia-ib;
+      return (sizeNum(a)??Infinity)-(sizeNum(b)??Infinity);
+    });
+  }
+  return arr;
+}
 function onKw(el){ S.kw=el.value; S.collapsed={}; S.focusKw=true; render(); }
 function toggleGroup(cat){ S.collapsed[cat]=!S.collapsed[cat]; render(); }
 function cycleSizeSort(){ S.sizeSort=S.sizeSort==='def'?'asc':(S.sizeSort==='asc'?'desc':'def'); render(); }
@@ -716,29 +736,42 @@ function adminCats(body){
 
 function adminSizes(body){
   const kw=S.kw.trim().toLowerCase();
-  const rows=[];
-  DATA.categories.forEach(cat=>{
-    [...new Set(DATA.items.filter(i=>i.cat===cat).map(i=>i.size))].forEach(size=>{
-      const its=DATA.items.filter(i=>i.cat===cat&&i.size===size);
-      if(kw && ![cat,size].join(' ').toLowerCase().includes(kw)) return;
-      rows.push({cat,size,its});
-    });
-  });
+  const sortLabel={def:'尺寸排序：默认',asc:'尺寸排序：升序',desc:'尺寸排序：降序'}[S.sizeSort];
+  const groups=DATA.categories.map(cat=>{
+    const sizes=[...new Set(DATA.items.filter(i=>i.cat===cat).map(i=>i.size))]
+      .filter(size=>!kw||[cat,size].join(' ').toLowerCase().includes(kw));
+    return {cat,sizes:sortSizes(cat,sizes)};
+  }).filter(g=>g.sizes.length);
   const head=`<div class="toolbar">
       <input type="search" id="kwInput" placeholder="搜索分类 / 尺寸…" value="${esc(S.kw)}" oninput="onKw(this)">
+      <button class="btn btn-blue btn-sm" onclick="cycleSizeSort()">${sortLabel}</button>
     </div>`;
-  const tbl=`<table class="table">
-    <thead><tr><th>分类</th><th>尺寸</th><th>粉色</th><th>红色</th><th>记录数</th><th>操作</th></tr></thead>
-    <tbody>${rows.map(r=>{
-      const pink=r.its.some(i=>i.color==='粉色'), red=r.its.some(i=>i.color==='红色');
-      return `<tr><td>${esc(r.cat)}</td><td>${esc(r.size)}</td>
-        <td>${pink?'<span class="tag pink">已分配</span>':'<span class="muted">—</span>'}</td>
-        <td>${red?'<span class="tag red">已分配</span>':'<span class="muted">—</span>'}</td>
-        <td>${r.its.length}</td>
-        <td><button class="btn btn-ghost btn-sm" onclick="openRenameSize('${esc(r.cat)}','${esc(r.size)}')">编辑</button>
-        <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSize('${esc(r.cat)}','${esc(r.size)}')">删除</button></td></tr>`;
-    }).join('')}</tbody></table>`;
-  body.innerHTML=head+(rows.length?tbl:'<div class="grp-empty">暂无尺寸</div>');
+  const blocks=groups.map(g=>{
+    const collapsed=!!S.collapsed[g.cat];
+    const ghead=`<div class="grp-head" onclick="toggleGroup('${esc(g.cat)}')">
+          <span class="grp-dot" style="background:${catColor(g.cat)}"></span>
+          <span class="grp-name">${esc(g.cat)}</span>
+          <span class="grp-count">${g.sizes.length} 条</span>
+          <span class="grp-arrow">▼</span>
+        </div>`;
+    let gbody='';
+    if(!collapsed){
+      gbody=`<div class="grp-body"><table class="table">
+          <thead><tr><th>分类</th><th>尺寸</th><th>粉色</th><th>红色</th><th>记录数</th><th>操作</th></tr></thead>
+          <tbody>${g.sizes.map(size=>{
+            const its=DATA.items.filter(i=>i.cat===g.cat&&i.size===size);
+            const pink=its.some(i=>i.color==='粉色'), red=its.some(i=>i.color==='红色');
+            return `<tr><td>${esc(g.cat)}</td><td>${esc(size)}</td>
+              <td>${pink?'<span class="tag pink">已分配</span>':'<span class="muted">—</span>'}</td>
+              <td>${red?'<span class="tag red">已分配</span>':'<span class="muted">—</span>'}</td>
+              <td>${its.length}</td>
+              <td><button class="btn btn-ghost btn-sm" onclick="openRenameSize('${esc(g.cat)}','${esc(size)}')">编辑</button>
+              <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteSize('${esc(g.cat)}','${esc(size)}')">删除</button></td></tr>`;
+          }).join('')}</tbody></table></div>`;
+    }
+    return `<div class="grp ${collapsed?'collapsed':''}">${ghead}${gbody}</div>`;
+  }).join('');
+  body.innerHTML=head+(groups.length?blocks:'<div class="grp-empty">暂无尺寸</div>');
   if(S.focusKw){ const si=document.getElementById('kwInput'); if(si){ si.focus(); si.setSelectionRange(si.value.length,si.value.length); } S.focusKw=false; }
 }
 
