@@ -16,15 +16,18 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 次品 Color Tray 查找系统 —— 安卓 WebView 壳
- * - 首版界面内置 assets/index.html，启动优先加载私有目录缓存（热更新）
+ * - 界面壳优先加载私有目录缓存；后台拉取云端最新壳，版本更新则写缓存并本次启动自动重载
  * - 云端数据走 GitHub Contents API；令牌由原生层持有，经 JS 桥注入
  * - 纯 WebView，不打包 native so，兼容 armv7 / arm64 旧设备
  * - WebChromeClient.onShowFileChooser 支持网页 <input type="file"> 选图
@@ -42,6 +45,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private File cacheFile;
     private ValueCallback<Uri[]> fileCb;
+    private boolean reloaded = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -109,17 +113,81 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 后台拉取最新界面 HTML 写入私有缓存，下次启动生效（热更新） */
+    /** 后台拉取最新界面壳：版本更新才写缓存并本次启动自动重载；相同/更旧则保留本地 */
     private void checkUpdate() {
-        new Thread(() -> {
-            try {
-                String html = fetch(HTML_URL + "?t=" + System.currentTimeMillis(), null);
-                if (html != null && html.length() > 1000) {
-                    writeFile(cacheFile, html);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String html = fetch(HTML_URL + "?t=" + System.currentTimeMillis());
+                    if (html == null || html.length() <= 1000 || html.indexOf("<html") < 0) return;
+                    long remote = readBuild(html);
+                    if (remote <= 0) return;
+                    long local = currentBuild();
+                    if (remote > local) {
+                        writeFile(cacheFile, html);
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!reloaded) {
+                                    reloaded = true;
+                                    web.loadUrl("file://" + cacheFile.getAbsolutePath());
+                                }
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
                 }
-            } catch (Exception ignored) {
             }
         }).start();
+    }
+
+    private long currentBuild() {
+        String html;
+        if (cacheFile.exists() && cacheFile.length() > 1000) {
+            html = readFile(cacheFile);
+        } else {
+            html = readAsset();
+        }
+        return readBuild(html);
+    }
+
+    private long readBuild(String html) {
+        if (html == null) return 0;
+        Matcher m = Pattern.compile("BUILD=\\s*(\\d+)").matcher(html);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (Exception e) {
+            }
+        }
+        return 0;
+    }
+
+    private String readAsset() {
+        try {
+            InputStream in = getAssets().open("index.html");
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            in.close();
+            return bos.toString("UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private String readFile(File f) {
+        try (FileInputStream fis = new FileInputStream(f)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) != -1) bos.write(buf, 0, n);
+            return bos.toString("UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     /** 把原生桥适配成网页侧 window.trayBridge */
@@ -213,13 +281,14 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    private String fetch(String urlStr, String auth) throws Exception {
+    private String fetch(String urlStr) throws Exception {
         URL url = new URL(urlStr);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
         conn.setRequestMethod("GET");
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(15000);
-        if (auth != null) conn.setRequestProperty("Authorization", "token " + auth);
+        conn.setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate");
+        conn.setRequestProperty("Pragma", "no-cache");
         InputStream is = conn.getInputStream();
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];

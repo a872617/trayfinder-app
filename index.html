@@ -291,6 +291,8 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 /* 网页写中转地址（可选）：留空则网页靠手动令牌直连 GitHub；填中转地址则经中转写 */
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
+/* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
+const BUILD=2026121801;
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
