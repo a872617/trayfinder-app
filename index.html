@@ -302,9 +302,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121812;
+const BUILD=2026121813;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.100';
+const APP_VER='1.3.101';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -355,13 +355,12 @@ async function cloudPull(){
       if(!r.ok) throw new Error(r.message||'拉取失败');
       remote=r;
     }else{
-      const results=await Promise.all(dataUrls().map(async u=>{
-        try{ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) return null; return await r.json(); }catch(e){ return null; }
+      let remote=null;
+      await Promise.all(dataUrls().map(async u=>{
+        if(remote) return;
+        try{ const r=await fetch(u,{cache:'no-store'}); if(!r.ok) return; const j=await r.json(); if(!remote) remote=j; }catch(e){}
       }));
-      const ok=results.filter(Boolean);
-      if(!ok.length) throw new Error('云端暂无数据');
-      ok.sort((a,b)=>parseInt(b.ts||0)-parseInt(a.ts||0));
-      remote=ok[0];
+      if(!remote) throw new Error('云端暂无数据');
     }
     const rd=remote.data||remote;
     if(rd&&Array.isArray(rd.items)){
@@ -842,9 +841,11 @@ function adminAdvanced(body){
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
         <button class="btn btn-blue btn-sm" id="autoLaunchBtn" onclick="toggleAutoLaunch()">切换开机自启</button>
         <button class="btn btn-blue btn-sm" onclick="exitFullscreen()">退出全屏</button>
+        <button class="btn btn-blue btn-sm" onclick="updateShell()">检查并更新壳</button>
         <button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="quitApp()">关闭软件</button>
       </div>
       <p class="muted" style="margin-top:12px" id="autoLaunchTip"></p>
+      <p class="muted" style="margin-top:6px">当前壳 Ver ${APP_VER} · BUILD ${BUILD}</p>
     </div>
     <div class="card" id="webTokenCard" style="display:none">
       <h3 style="margin-bottom:14px">网页编辑令牌（浏览器直连 GitHub）</h3>
@@ -1283,6 +1284,16 @@ async function toggleAutoLaunch(){
 }
 async function exitFullscreen(){ if(!window.trayBridge) return; try{ if(window.trayBridge.exitFullscreen) await window.trayBridge.exitFullscreen(); else await window.trayBridge.toggleFullscreen(); if(document.fullscreenElement) document.exitFullscreen(); setStatus('已退出全屏'); }catch(e){ setStatus('退出全屏失败'); } }
 function quitApp(){ if(window.trayBridge&&confirm('确认关闭软件？')) window.trayBridge.quitApp(); }
+async function updateShell(){
+  if(window.trayBridge&&window.trayBridge.reloadShell){
+    if(!confirm('将重新拉取线上最新界面并重载壳，确定？')) return;
+    setStatus('正在更新壳…');
+    try{ await window.trayBridge.reloadShell(); }catch(e){ setStatus('壳更新失败：'+(e.message||e)); }
+  }else{
+    if(!confirm('将刷新页面以加载线上最新界面，确定？')) return;
+    location.reload();
+  }
+}
 
 /* ---------- 网页手动令牌（浏览器直连 GitHub） ---------- */
 function loadWebToken(){
@@ -1349,7 +1360,7 @@ document.addEventListener('change',e=>{
 
 /* ===================== 空闲屏保：黑底 logo 随机轨迹移动 ===================== */
 const IDLE_TIMEOUT=5*60*1000;
-let idleTimer=null, saverRAF=null, logoPos=null;
+let idleTimer=null, saverRAF=null, logoPos=null, lastActive=0;
 function randVel(){
   const ang=Math.random()*Math.PI*2;
   const sp=0.5+Math.random()*0.4;
@@ -1358,7 +1369,7 @@ function randVel(){
 function moveLogo(){
   const logo=document.getElementById('saverLogo');
   const W=window.innerWidth, H=window.innerHeight;
-  const lw=logo.offsetWidth||64, lh=logo.offsetHeight||40;
+  const lw=logoPos.lw||64, lh=logoPos.lh||40;
   logoPos.x+=logoPos.vx; logoPos.y+=logoPos.vy;
   if(logoPos.x<=0){logoPos.x=0;logoPos.vx*=-1;}
   if(logoPos.x>=W-lw){logoPos.x=W-lw;logoPos.vx*=-1;}
@@ -1374,7 +1385,7 @@ function enterSaver(){
   const lw=logo.offsetWidth||64, lh=logo.offsetHeight||40;
   const v=randVel();
   logoPos={x:Math.random()*Math.max(0,W-lw),y:Math.random()*Math.max(0,H-lh),
-           vx:v.vx,vy:v.vy};
+           vx:v.vx,vy:v.vy,lw:lw,lh:lh};
   cancelAnimationFrame(saverRAF); saverRAF=requestAnimationFrame(moveLogo);
 }
 function exitSaver(){
@@ -1383,7 +1394,7 @@ function exitSaver(){
   resetIdle();
   go('#/home');
 }
-function resetIdle(){ clearTimeout(idleTimer); idleTimer=setTimeout(enterSaver,IDLE_TIMEOUT); }
+function resetIdle(){ const now=Date.now(); if(idleTimer&&now-lastActive<1500) return; lastActive=now; clearTimeout(idleTimer); idleTimer=setTimeout(enterSaver,IDLE_TIMEOUT); }
 ['pointerdown','mousemove','keydown','touchstart','wheel'].forEach(ev=>
   window.addEventListener(ev,resetIdle,{passive:true}));
 

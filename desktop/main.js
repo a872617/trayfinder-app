@@ -88,6 +88,10 @@ ipcMain.handle('win:exitFullscreen', () => {
   return { fullscreen: false };
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
+ipcMain.handle('shell:reload', () => {
+  if (mainWindow) mainWindow.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(() => {});
+  return { ok: true };
+});
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -98,7 +102,9 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      spellcheck: false,
+      backgroundThrottling: true
     }
   });
   mainWindow = win;
