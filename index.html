@@ -305,9 +305,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121814;
+const BUILD=2026121815;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.102';
+const APP_VER='1.3.103';
 const isElectron=!!(window.trayBridge&&window.trayBridge.isElectron);
 const hasBridge=!!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut));
 function getWebToken(){ try{ return localStorage.getItem(LS_TOK)||sessionStorage.getItem(LS_TOK)||''; }catch(e){ return ''; } }
@@ -945,40 +945,167 @@ function adminPhoto(body){
     octx=outC.getContext("2d",{willReadFrequently:true});
   const st=PL_ST;
 
-  function borderColor(data,w,h){
-    const at=(x,y)=>{const i=(y*w+x)*4;return [data[i],data[i+1],data[i+2]];};
-    const pts=[at(2,2),at(w-3,2),at(2,h-3),at(w-3,h-3)];
-    return pts.reduce((a,p)=>[a[0]+p[0],a[1]+p[1],a[2]+p[2]],[0,0,0]).map(v=>v/4);
+  function bgColor(data,w,h){
+    const samples=[];
+    const edge=Math.max(4,Math.round(Math.min(w,h)*0.04));
+    const px=(x,y)=>{const i=(y*w+x)*4;return [data[i],data[i+1],data[i+2]];};
+    const sx=Math.max(1,Math.floor(w/40)),sy=Math.max(1,Math.floor(h/40));
+    for(let x=0;x<w;x+=sx){samples.push(px(x,edge));samples.push(px(x,h-1-edge));}
+    for(let y=0;y<h;y+=sy){samples.push(px(edge,y));samples.push(px(w-1-edge,y));}
+    samples.sort((a,b)=>(a[0]+a[1]+a[2])-(b[0]+b[1]+b[2]));
+    const top=samples.slice(Math.floor(samples.length*0.88));
+    return [0,1,2].map(k=>Math.round(top.reduce((s,p)=>s+p[k],0)/top.length));
   }
   function detectCrop(id,thresh){
-    const {width:w,height:h,data}=id,bc=borderColor(data,w,h);
-    const diff=(x,y)=>{const i=(y*w+x)*4;return Math.abs(data[i]-bc[0])+Math.abs(data[i+1]-bc[1])+Math.abs(data[i+2]-bc[2]);};
+    const {width:w,height:h,data}=id,bc=bgColor(data,w,h);
+    const blum=bc[0]*0.299+bc[1]*0.587+bc[2]*0.114;
+    const bs=Math.max(bc[0],bc[1],bc[2])-Math.min(bc[0],bc[1],bc[2]);
+    const fg=(x,y)=>{const i=(y*w+x)*4,r=data[i],g=data[i+1],b=data[i+2];
+      const lum=r*0.299+g*0.587+b*0.114,s=Math.max(r,g,b)-Math.min(r,g,b);
+      return (blum-lum)>thresh || (s-bs)>thresh;};
+    const colFg=x=>{let n=0,c=0;for(let y=0;y<h;y+=2){c++;if(fg(x,y))n++;}return n/c;};
+    const rowFg=y=>{let n=0,c=0;for(let x=0;x<w;x+=2){c++;if(fg(x,y))n++;}return n/c;};
+    const MIN_RATIO=0.12;
     let l=0,r=w-1,t=0,b=h-1;
-    const colOk=x=>{for(let y=0;y<h;y+=2)if(diff(x,y)>thresh)return true;return false;};
-    const rowOk=y=>{for(let x=0;x<w;x+=2)if(diff(x,y)>thresh)return true;return false;};
-    while(l<r&&!colOk(l))l++; while(r>l&&!colOk(r))r--;
-    while(t<b&&!rowOk(t))t++; while(b>t&&!rowOk(b))b--;
+    while(l<r&&colFg(l)<MIN_RATIO)l++;
+    while(r>l&&colFg(r)<MIN_RATIO)r--;
+    while(t<b&&rowFg(t)<MIN_RATIO)t++;
+    while(b>t&&rowFg(b)<MIN_RATIO)b--;
     const pad=4;
     return {x:Math.max(0,l-pad),y:Math.max(0,t-pad),w:r-l+1+pad*2,h:b-t+1+pad*2};
   }
   function autoStretch(id){
-    const {data}=id,gray=new Float32Array(data.length/4);
-    for(let i=0;i<gray.length;i++){const j=i*4;gray[i]=0.299*data[j]+0.587*data[j+1]+0.114*data[j+2];}
+    const {data}=id,n=data.length/4;
+    const gray=new Float32Array(n);
+    for(let i=0;i<n;i++){const j=i*4;gray[i]=0.299*data[j]+0.587*data[j+1]+0.114*data[j+2];}
     const s=Array.from(gray).sort((a,b)=>a-b);
-    const lo=s[Math.floor(s.length*0.01)],hi=s[Math.floor(s.length*0.99)]||255,scale=255/Math.max(1,hi-lo);
-    for(let i=0;i<gray.length;i++){const j=i*4;for(let k=0;k<3;k++)data[j+k]=Math.max(0,Math.min(255,(gray[i]-lo)*scale));}
+    const lo=s[Math.floor(n*0.08)],hi=s[Math.floor(n*0.92)]||255,scale=255/Math.max(1,hi-lo);
+    for(let i=0;i<n;i++){
+      const j=i*4,g=gray[i],ng=Math.max(0,Math.min(255,(g-lo)*scale));
+      let k=g>2?ng/g:1;
+      k=Math.max(0.95,Math.min(1.18,k));
+      data[j]=Math.max(0,Math.min(255,data[j]*k));
+      data[j+1]=Math.max(0,Math.min(255,data[j+1]*k));
+      data[j+2]=Math.max(0,Math.min(255,data[j+2]*k));
+    }
+    // 不提饱和，保持原图鲜亮浅红，避免发闷偏橙
+    for(let i=0;i<n;i++){const j=i*4;
+      const r=data[j],g=data[j+1],b=data[j+2],gv=(r+g+b)/3;
+      data[j]=Math.max(0,Math.min(255,gv+(r-gv)));
+      data[j+1]=Math.max(0,Math.min(255,gv+(g-gv)));
+      data[j+2]=Math.max(0,Math.min(255,gv+(b-gv)));
+    }
   }
-  function solveH(s,d){
+  function solveH(src,dst){
     const A=[],B=[];
-    for(let i=0;i<4;i++){const [x,y]=s[i],[u,v]=d[i];
-      A.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);B.push(u,v);}
-    const n=8,M=A.map((r,i)=>[...r,B[i]]);
-    for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
+    for(let i=0;i<4;i++){
+      const [x,y]=src[i],[u,v]=dst[i];
+      A.push([x,y,1,0,0,0,-u*x,-u*y]);B.push(u);
+      A.push([0,0,0,x,y,1,-v*x,-v*y]);B.push(v);
+    }
+    const n=8,m=8,M=A.map((r,i)=>[...r,B[i]]);
+    for(let c=0;c<n;c++){
+      let p=c;for(let r=c+1;r<n;r++)if(Math.abs(M[r][c])>Math.abs(M[p][c]))p=r;
       [M[c],M[p]]=[M[p],M[c]];
-      for(let r=0;r<n;r++){if(r===c)continue;const f=M[r][c]/M[c][c];for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k];}}
-    const h=M.map(r=>r[n]/r[n]);return [h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1];
+      if(Math.abs(M[c][c])<1e-10)M[c][c]=1e-10;
+      for(let r=c+1;r<n;r++){
+        const f=M[r][c]/M[c][c];
+        for(let k=c;k<=n;k++)M[r][k]-=f*M[c][k];
+      }
+    }
+    const h=new Array(8).fill(0);
+    for(let i=n-1;i>=0;i--){
+      let s=M[i][8];
+      for(let j=i+1;j<8;j++)s-=M[i][j]*h[j];
+      h[i]=M[i][i]!==0?s/M[i][i]:0;
+    }
+    return [h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1];
   }
   function applyH(H,x,y){const z=H[6]*x+H[7]*y+1;return [(H[0]*x+H[1]*y+H[2])/z,(H[3]*x+H[4]*y+H[5])/z];}
+
+  function analyzeTray(data,w,h,thresh){
+    const bc=bgColor(data,w,h);
+    const blum=bc[0]*.299+bc[1]*.587+bc[2]*.114;
+    const bs=Math.max(bc[0],bc[1],bc[2])-Math.min(bc[0],bc[1],bc[2]);
+    const satMask=new Uint8Array(w*h),lumMask=new Uint8Array(w*h);
+    let satCount=0,lumCount=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4,r=data[i],g=data[i+1],b=data[i+2];
+      const lum=r*.299+g*.587+b*.114,sat=Math.max(r,g,b)-Math.min(r,g,b);
+      if(sat-bs>18){satMask[y*w+x]=1;satCount++;}
+      if(Math.abs(blum-lum)>28){lumMask[y*w+x]=1;lumCount++;}
+    }
+    const satRatio=satCount/(w*h);
+    let mask,count;
+    if(satRatio>=0.06){mask=satMask;count=satCount;}
+    else if(lumCount>=20){mask=lumMask;count=lumCount;}
+    else return null;
+    let x0=w,x1=-1,y0=h,y1=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(mask[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+    if(count<20||x1<x0||y1<y0)return null;
+    // keep largest connected component (tray body), drop scattered specks
+    const lab=new Int32Array(w*h).fill(-1);
+    const comps=[];
+    for(let s=0;s<w*h;s++){
+      if(!mask[s]||lab[s]!==-1)continue;
+      const q=[s],cid=comps.length;let area=0;lab[s]=cid;
+      while(q.length){const p=q.pop();area++;
+        const px=p%w,py=(p/w)|0;
+        const nb=[p-w,p+w,p-1,p+1];
+        for(const n of nb){if(n<0||n>=w*h)continue;
+          if(mask[n]&&lab[n]===-1){lab[n]=cid;q.push(n);}}
+      }
+      comps.push(area);
+    }
+    let best=0;comps.forEach((a,i)=>{if(a>comps[best])best=i;});
+    for(let i=0;i<w*h;i++){if(lab[i]!==best)mask[i]=0;}
+    x0=w;x1=-1;y0=h;y1=-1;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){if(mask[y*w+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
+    // 稳健左右竖边：整列前景行数超过行高 50% 才计入
+    const colAll=new Array(w).fill(0);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x])colAll[x]++;
+    const colThr=h*0.5;
+    let xL=w,xR=-1;
+    for(let x=0;x<w;x++){if(colAll[x]>colThr){if(x<xL)xL=x;if(x>xR)xR=x;}}
+    // 稳健上下边：行内前景列数超过宽度 12% 才计入
+    const rowAll=new Array(h).fill(0);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(mask[y*w+x])rowAll[y]++;
+    const rowThr=w*0.12;
+    let yT=h,yB=-1;
+    for(let y=0;y<h;y++){if(rowAll[y]>rowThr){if(y<yT)yT=y;if(y>yB)yB=y;}}
+    if(xR<0){
+      const band=Math.max(4,Math.round((yB-yT)*0.08));
+      const edge=(yA,yB2)=>{const c=new Array(w).fill(0);let rows=0;
+        for(let y=yA;y<=yB2;y++){rows++;for(let x=0;x<w;x++)if(mask[y*w+x])c[x]++;}
+        const t=rows*0.3;let l=w,r=-1;for(let x=0;x<w;x++)if(c[x]>=t){if(x<l)l=x;if(x>r)r=x;}return [l,r];};
+      const [l1,r1]=edge(yT,yT+band),[l2,r2]=edge(yB-band,yB);
+      xL=Math.min(l1,l2);xR=Math.max(r1,r2);
+    }
+    const corners=[[xL,yT],[xR,yT],[xR,yB],[xL,yB]];
+    return {mask,bbox:{x:xL,y:yT,w:xR-xL+1,h:yB-yT+1},corners};
+  }
+
+  function warpImg(img,corners){
+    const W=img.width,H=img.height;
+    const Hinv=solveH([[0,0],[W,0],[W,H],[0,H]], corners);
+    const bad=Hinv.some(v=>!isFinite(v));
+    const out=document.createElement("canvas");out.width=W;out.height=H;
+    const b=out.getContext("2d");
+    if(bad){b.drawImage(img,0,0);return out;}
+    const tmp=document.createElement("canvas");tmp.width=W;tmp.height=H;
+    const t=tmp.getContext("2d");t.drawImage(img,0,0);
+    const sd=t.getImageData(0,0,W,H).data;
+    const o=b.createImageData(W,H);
+    for(let p=0;p<o.data.length;p+=4){o.data[p]=255;o.data[p+1]=255;o.data[p+2]=255;o.data[p+3]=255;}
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const [sx,sy]=applyH(Hinv,x,y);
+      const xi=Math.floor(sx),yi=Math.floor(sy),oi=(y*W+x)*4;
+      if(xi<0||yi<0||xi>=W||yi>=H)continue;
+      const si=(yi*W+xi)*4;
+      o.data[oi]=sd[si];o.data[oi+1]=sd[si+1];o.data[oi+2]=sd[si+2];o.data[oi+3]=255;
+    }
+    b.putImageData(o,0,0);return out;
+  }
 
   function initPts(){
     const w=st.img.width,h=st.img.height,pad=10;
@@ -996,29 +1123,37 @@ function adminPhoto(body){
 
   function render(){
     if(!st.img)return;
+    const W=st.img.width,H=st.img.height;
+    const srcCv=document.createElement("canvas");srcCv.width=W;srcCv.height=H;
+    const sctxv=srcCv.getContext("2d");sctxv.drawImage(st.img,0,0);
+    const srcId=sctxv.getImageData(0,0,W,H);
+    const auto=$("plAutoCrop").checked;
+    const a0=auto?analyzeTray(srcId.data,W,H,+$("plEdge").value):null;
     let base=document.createElement("canvas");
-    if($("plPersp").checked){
-      base.width=st.img.width;base.height=st.img.height;
-      const b=base.getContext("2d");
-      const H=solveH(st.srcPts,[[0,0],[base.width,0],[base.width,base.height],[0,base.height]]);
-      const out=b.createImageData(base.width,base.height);
-      const tmp=document.createElement("canvas");tmp.width=st.img.width;tmp.height=st.img.height;
-      const t=tmp.getContext("2d");t.drawImage(st.img,0,0);
-      const sd=t.getImageData(0,0,tmp.width,tmp.height).data;
-      for(let y=0;y<base.height;y++)for(let x=0;x<base.width;x++){
-        const [sx,sy]=applyH(H,x,y);
-        if(sx<0||sy<0||sx>=tmp.width||sy>=tmp.height)continue;
-        const si=(Math.floor(sy)*tmp.width+Math.floor(sx))*4,oi=(y*base.width+x)*4;
-        out.data[oi]=sd[si];out.data[oi+1]=sd[si+1];out.data[oi+2]=sd[si+2];out.data[oi+3]=255;
-      }
-      b.putImageData(out,0,0);
-    }else{
-      base.width=st.img.width;base.height=st.img.height;
-      base.getContext("2d").drawImage(st.img,0,0);
-    }
+    let crop={x:0,y:0,w:W,h:H};
 
-    let crop={x:0,y:0,w:base.width,h:base.height};
-    if($("plAutoCrop").checked) crop=detectCrop(base.getContext("2d").getImageData(0,0,base.width,base.height),+$("plEdge").value);
+    if(a0){
+      const padX=Math.round(Math.min(W,H)*0.012),padY=Math.round(Math.min(W,H)*0.015);
+      const cx=Math.max(0,a0.bbox.x-padX),cy=Math.max(0,a0.bbox.y-padY);
+      const cw=Math.min(W,a0.bbox.x+a0.bbox.w+padX)-cx;
+      const ch=Math.min(H,a0.bbox.y+a0.bbox.h+padY)-cy;
+      const cropCv=document.createElement("canvas");cropCv.width=cw;cropCv.height=ch;
+      const cc=cropCv.getContext("2d");
+      cc.drawImage(st.img,cx,cy,cw,ch,0,0,cw,ch);
+      if($("plPersp").checked&&a0.corners){
+        const off=a0.corners.map(p=>[p[0]-cx,p[1]-cy]);
+        const cxm=(off[0][0]+off[2][0])/2,cym=(off[0][1]+off[2][1])/2;
+        const ex=cw*0.008,ey=ch*0.01;
+        const off2=off.map(p=>[p[0]<cxm?p[0]-ex:p[0]+ex,p[1]<cym?p[1]-ey:p[1]+ey]);
+        st.srcPts=off2;
+        base=warpImg(cropCv,off2);
+      }else{ base=cropCv; }
+      crop={x:0,y:0,w:cw,h:ch};
+    }else{
+      if($("plPersp").checked){ base=warpImg(st.img,st.srcPts); }
+      else{ base.width=W;base.height=H;base.getContext("2d").drawImage(st.img,0,0); }
+      if(auto){ crop=detectCrop(base.getContext("2d").getImageData(0,0,base.width,base.height),+$("plEdge").value); }
+    }
 
     const rw=9,rh=19,target=rw/rh;
     let tw=crop.w,th=crop.h,cur=crop.w/crop.h;

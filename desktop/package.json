@@ -25,9 +25,17 @@
       "output": "dist"
     },
     "win": {
-      "target": ["dir", "zip"],
+      "target": ["nsis"],
       "icon": "build/icon.ico",
       "electronLanguages": ["zh-CN", "en-US"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "perMachine": false,
+      "artifactName": "次品ColorTray查找系统_${version}_setup.exe"
     }
   }
 }
