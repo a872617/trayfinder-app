@@ -192,6 +192,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .pl-box canvas{width:100%;border-radius:10px;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/20px 20px}
 .pl-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 .pl-stat{font-size:12px;color:var(--muted);margin-top:10px}
+.crop-adj{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin:12px 0}
 .pl-adv{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 .pl-adv summary{cursor:pointer;font-size:13px;color:var(--muted)}
 @media(max-width:640px){.pl-lab{grid-template-columns:1fr}.pl-stage{grid-template-columns:1fr}}
@@ -307,9 +308,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121921;
+const BUILD=2026121922;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.109';
+const APP_VER='1.3.110';
 function electronOk(){ return !!(window.trayBridge&&window.trayBridge.isElectron); }
 function bridgeOk(){ return !!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut)); }
 let isElectron=electronOk(), hasBridge=bridgeOk();
@@ -965,6 +966,12 @@ function adminPhoto(body){
       <div class="pl-ctrl"><label>饱和度 <b id="plVSat">100</b></label><input type="range" id="plSat" min="0" max="200" value="100"></div>
       <div class="pl-ctrl"><label>旋转（度） <b id="plVRot">0</b></label><input type="range" id="plRot" min="-15" max="15" step="0.5" value="0"></div>
       <div class="pl-ctrl"><label>去边灵敏度 <b id="plVEdge">12</b></label><input type="range" id="plEdge" min="2" max="40" value="12"></div>
+      <div class="crop-adj">
+        <div class="pl-ctrl"><label>上切 <b id="plVCropT">0%</b></label><input type="range" id="plCropT" min="-5" max="5" step="1" value="0"></div>
+        <div class="pl-ctrl"><label>下切 <b id="plVCropB">0%</b></label><input type="range" id="plCropB" min="-5" max="5" step="1" value="0"></div>
+        <div class="pl-ctrl"><label>左切 <b id="plVCropL">0%</b></label><input type="range" id="plCropL" min="-5" max="5" step="1" value="0"></div>
+        <div class="pl-ctrl"><label>右切 <b id="plVCropR">0%</b></label><input type="range" id="plCropR" min="-5" max="5" step="1" value="0"></div>
+      </div>
       <details class="pl-adv">
         <summary>高级：四角透视矫正（梯形拉正）</summary>
         <div class="pl-check"><input type="checkbox" id="plPersp"> 启用四点矫正</div>
@@ -1220,6 +1227,15 @@ function adminPhoto(body){
       if(auto){ crop=detectCrop(base.getContext("2d").getImageData(0,0,base.width,base.height),+$("plEdge").value); }
     }
 
+    // 四边切边微调（%，正值向内裁、负值向外扩）
+    const adjT=+$("plCropT").value/100, adjB=+$("plCropB").value/100,
+          adjL=+$("plCropL").value/100, adjR=+$("plCropR").value/100;
+    const cw0=crop.w, ch0=crop.h;
+    let cropX=crop.x+cw0*adjL, cropW=cw0*(1-adjL-adjR);
+    let cropY=crop.y+ch0*adjT, cropH=ch0*(1-adjT-adjB);
+    cropW=Math.max(20,cropW); cropH=Math.max(20,cropH);
+    crop={x:cropX,y:cropY,w:cropW,h:cropH};
+
     let tw=crop.w,th=crop.h;
     const cx=crop.x+crop.w/2,cy=crop.y+crop.h/2;
     const sx=Math.round(cx-tw/2),sy=Math.round(cy-th/2);
@@ -1249,8 +1265,13 @@ function adminPhoto(body){
     $("plVSat").textContent=$("plSat").value;
     $("plVRot").textContent=$("plRot").value;
     $("plVEdge").textContent=$("plEdge").value;
+    $("plVCropT").textContent=$("plCropT").value+'%';
+    $("plVCropB").textContent=$("plCropB").value+'%';
+    $("plVCropL").textContent=$("plCropL").value+'%';
+    $("plVCropR").textContent=$("plCropR").value+'%';
   }
   ["plBright","plContrast","plSat","plRot","plEdge"].forEach(id=>$(id).oninput=()=>{syncLabels();render();});
+  ["plCropT","plCropB","plCropL","plCropR"].forEach(id=>$(id).oninput=()=>{syncLabels();render();});
   ["plAutoCrop","plAutoEnh","plPersp"].forEach(id=>$(id).onchange=render);
   $("plDrop").onclick=()=>$("plFile").click();
   $("plFile").onchange=()=>loadFile($("plFile").files[0]);
@@ -1261,6 +1282,7 @@ function adminPhoto(body){
   $("plReset").onclick=()=>{
     $("plBright").value=0;$("plContrast").value=100;$("plSat").value=100;$("plRot").value=0;$("plEdge").value=12;
     $("plAutoCrop").checked=true;$("plAutoEnh").checked=true;$("plPersp").checked=false;
+    ["plCropT","plCropB","plCropL","plCropR"].forEach(id=>$(id).value=0);
     syncLabels();render();
   };
   $("plDownload").onclick=()=>{

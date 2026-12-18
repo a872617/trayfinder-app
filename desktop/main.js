@@ -3,6 +3,15 @@ const https = require('https');
 const path = require('path');
 const fs = require('fs');
 
+/* 便携模式：用户数据/缓存放到程序目录下的 data 子文件夹，不写 C 盘 AppData，整体可搬运。
+   portable 自解压运行时 exe 在临时目录（退出即清），优先取 PORTABLE_EXECUTABLE_DIR（包所在目录）持久化。 */
+if (app.isPackaged) {
+  const baseDir = process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath);
+  const dataDir = path.join(baseDir, 'data');
+  try { fs.mkdirSync(dataDir, { recursive: true }); } catch (e) {}
+  app.setPath('userData', dataDir);
+}
+
 /* ===== 云端仓库配置（令牌打包时注入，源码保持占位符） ===== */
 const OWNER = 'a872617';
 const REPO = 'trayfinder-data';

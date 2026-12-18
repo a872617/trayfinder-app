@@ -1,12 +1,12 @@
 {
   "name": "trayfinder-desktop",
-  "version": "1.0.0",
-  "description": "次品 Color Tray 查找系统 PC 客户端",
+  "version": "1.1.0",
+  "description": "次品 Color Tray 查找系统 PC 客户端（NSIS 安装版）",
   "main": "main.js",
   "author": "a872617",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win nsis"
   },
   "devDependencies": {
     "electron": "^45.8.1",
@@ -31,14 +31,12 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "menuCategory": "次品 Color Tray 查找系统",
       "artifactName": "次品ColorTray查找系统_${version}_setup.exe"
-    },
-    "toolsets": {
-      "wine": "1.0.1"
     }
   }
 }

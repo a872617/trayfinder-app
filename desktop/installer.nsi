@@ -35,9 +35,9 @@ Section "安装" SecInstall
   SetShellVarContext current
   ; 清理旧版本残留
   RMDir /r "$INSTDIR"
-  ; 复制绿色目录全部内容到安装目录
-  File /r "dist/win-unpacked\*"
+  ; 输出目录必须先于 File 设置，/r 会在其下重建 locales/resources 子目录树
   SetOutPath "$INSTDIR"
+  File /r "dist/win-unpacked\*"
 
   ; 卸载器
   WriteUninstaller "$INSTDIR\Uninstall.exe"
