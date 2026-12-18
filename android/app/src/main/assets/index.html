@@ -306,9 +306,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121816;
+const BUILD=2026121817;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.104';
+const APP_VER='1.3.105';
 function electronOk(){ return !!(window.trayBridge&&window.trayBridge.isElectron); }
 function bridgeOk(){ return !!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut)); }
 let isElectron=electronOk(), hasBridge=bridgeOk();
@@ -430,7 +430,7 @@ async function cloudPush(){
 }
 
 /* ===================== 状态与路由 ===================== */
-const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'items',kw:'',editId:null,tag:null,sizeSort:'def',collapsed:{},focusKw:false,sizeEdit:null};
+const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'items',kw:'',sysKw:'',editId:null,tag:null,sizeSort:'def',collapsed:{},focusKw:false,focusSys:false,sizeEdit:null};
 const TAG_RANGES={'29-19':[19,29],'17-13':[13,17],'12-10':[10,12],'10-8':[8,10],'8-7':[7,8]};
 function sizeNum(s){const m=String(s).match(/(\d+(?:\.\d+)?)\*/);return m?parseFloat(m[1]):null}
 function jumpTag(tag){ S.tag=(S.tag===tag?null:tag); S.page=1; if(location.hash!=='#/sizes') location.hash='#/sizes'; else render(); }
@@ -677,6 +677,7 @@ function sortSizes(cat,sizes){
 }
 function onKw(el){ S.kw=el.value; S.collapsed={}; S.focusKw=true; render(); }
 function isCollapsed(key){ return S.collapsed[key]!==false; }
+function onSysKw(el){ S.sysKw=el.value; S.focusSys=true; render(); }
 function toggleGroup(key){ S.collapsed[key]=!isCollapsed(key); render(); }
 function cycleSizeSort(){ S.sizeSort=S.sizeSort==='def'?'asc':(S.sizeSort==='asc'?'desc':'def'); render(); }
 
@@ -809,9 +810,11 @@ function adminSys(body){
       <td><span style="color:${full?'var(--muted)':'#5a7a1f'};font-weight:700">${full?'已满':'空闲 '+free+' 格'}</span></td></tr>`;
   }).join('');
   /* 每柜现有格位台账：展开每个已占用格位，按柜号/行/列排序 */
-  const ledger=[];
+  const q=S.sysKw.trim().toLowerCase();
+  let ledger=[];
   DATA.items.forEach(i=>{ if(i.cab&&(i.rows||[]).length&&(i.cols||[]).length){
     i.rows.forEach(r=>i.cols.forEach(c=>ledger.push({cab:i.cab,r,c,size:i.size,color:i.color,note:i.note||''}))); }});
+  if(q){ ledger=ledger.filter(t=>[t.cab+'号柜','第'+t.r+'行','第'+t.c+'列',t.size,t.color,t.note].join(' ').toLowerCase().includes(q)); }
   ledger.sort((a,b)=>a.cab-b.cab||a.r-b.r||a.c-b.c);
   const ledgerGroups=[];
   ledger.forEach(t=>{ let g=ledgerGroups.find(x=>x.cab===t.cab); if(!g){g={cab:t.cab,rows:[]};ledgerGroups.push(g);} g.rows.push(t); });
@@ -838,10 +841,13 @@ function adminSys(body){
       </table>
     </div>
     <div class="card">
-      <h3 style="margin-bottom:14px">格位台账（共 ${new Set(ledger.map(t=>t.cab+'-'+t.r+'-'+t.c)).size} 格已占用）</h3>
+      <h3 style="margin-bottom:14px">格位台账（共 ${new Set(ledger.map(t=>t.cab+'-'+t.r+'-'+t.c)).size} 格已占用${q?'，匹配 '+ledger.length+' 条':''}）</h3>
+      <div class="toolbar" style="margin-bottom:12px">
+        <input type="search" id="sysKwInput" placeholder="搜索柜号 / 行 / 列 / 尺寸 / 颜色 / 备注…" value="${esc(S.sysKw)}" oninput="onSysKw(this)">
+      </div>
       ${ledgerGroups.map(g=>{
         const key='cab-'+g.cab;
-        const collapsed=isCollapsed(key);
+        const collapsed=!q&&isCollapsed(key);
         const usedCells=new Set(g.rows.map(t=>t.r+'-'+t.c)).size;
         return `
         <div class="grp ${collapsed?'collapsed':''}">
@@ -859,8 +865,9 @@ function adminSys(body){
               <td>${esc(t.note)}</td>
             </tr>`).join('')}</tbody>
           </table></div>`}
-        </div>`; }).join('') || '<div class="grp-empty">暂无已占用格位</div>'}
+        </div>`; }).join('') || `<div class="grp-empty">${q?'无匹配格位':'暂无已占用格位'}</div>`}
     </div>`;
+  if(S.focusSys){ const si=document.getElementById('sysKwInput'); if(si){ si.focus(); si.setSelectionRange(si.value.length,si.value.length); } S.focusSys=false; }
 }
 
 function adminAdvanced(body){
