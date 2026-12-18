@@ -17,3 +17,13 @@ android/**/build/
 
 # 本地图片处理实验原型（未并入线上）
 experiment/
+photo-tool-test.html
+qfn-test.jpg
+orange-test.jpg
+test-shots/
+
+# 打包产物（APK/签名残留）
+*.apk
+*.idsig
+android/_build/
+android/build_apk.sh
