@@ -172,6 +172,58 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .grp-body{border-top:1px solid var(--line)}
 .grp-body table{margin:0}
 .grp-empty{padding:24px;text-align:center;color:var(--muted)}
+
+/* 状态徽章 */
+.st-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap}
+.st-badge::before{content:"";width:8px;height:8px;border-radius:50%}
+.st-ok{background:#e7f6ec;color:#1f9d55}.st-ok::before{background:#1f9d55}
+.st-free{background:#eef0f3;color:#6b7280}.st-free::before{background:#9ca3af}
+.st-conflict{background:#fdecec;color:#e5484d}.st-conflict::before{background:#e5484d}
+.st-anomaly{background:#fff3e2;color:#e8830c}.st-anomaly::before{background:#e8830c}
+
+/* 概览看板 */
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.stat-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
+.stat-num{font-size:30px;font-weight:800;color:var(--ink)}
+.stat-label{font-size:13px;color:var(--muted);margin-top:4px}
+.stat-sub{font-size:12px;color:var(--muted);margin-top:6px}
+.occ-bar{height:8px;border-radius:6px;background:#eef0f3;overflow:hidden;margin-top:8px}
+.occ-bar i{display:block;height:100%;background:var(--green)}
+
+/* 排序表头 */
+th.sortable{cursor:pointer;user-select:none}
+th.sortable .arr{color:var(--muted);font-size:11px;margin-left:4px}
+tr.row-focus td{background:#fff7e6}
+mark{background:#ffe58f;border-radius:3px;padding:0 1px}
+
+/* 图片库 */
+.photo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.photo-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;gap:12px}
+.photo-thumb{width:84px;height:84px;border-radius:10px;background:#F4F3F1;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden;color:#9aa7b1;font-size:12px}
+.photo-thumb img{width:100%;height:100%;object-fit:contain}
+.photo-meta{flex:1;min-width:0}
+.photo-meta .pm-title{font-weight:700;font-size:14px}
+.photo-meta .pm-sub{font-size:12px;color:var(--muted);margin:3px 0 8px;line-height:1.5}
+.photo-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* 表单点选网格 */
+.pick-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.pick-grid{display:flex;flex-direction:column;gap:6px}
+.pick-row{display:grid;gap:6px}
+.pick-cell{height:34px;border:1px solid #A6B4C0;border-radius:6px;background:#e8f3c9;display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer;color:#5a7a1f;user-select:none}
+.pick-cell.occ{background:#c9d3dd;color:#6b7885;cursor:default}
+.pick-cell.self{background:#FDEBD0;border-color:var(--orange);color:var(--orange)}
+.pick-cell.sel{background:var(--orange2);border:2px solid var(--orange);color:#7a4d00;font-weight:700}
+.pick-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+.pick-legend span{display:flex;align-items:center;gap:6px}
+.pick-legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+
+/* 变更记录 */
+.log-list{display:flex;flex-direction:column;gap:8px}
+.log-item{display:flex;gap:12px;font-size:13px;border-bottom:1px solid var(--line);padding:8px 0}
+.log-time{color:var(--muted);flex:none;width:130px}
+.log-action{font-weight:700;flex:none;width:70px}
+.log-detail{color:var(--ink)}
 .muted{color:var(--muted);font-size:13px}
 .msg{padding:10px 14px;border-radius:8px;margin:10px 0;display:none}
 .msg.ok{background:#e6f4ea;color:#1a7f37;display:block}
@@ -240,9 +292,8 @@ header.topbar .ver{color:var(--muted);font-size:12px}
       <div class="field"><label>封装形式</label><select id="fCat" onchange="refreshSizes()"></select></div>
       <div class="field" style="grid-column:1/-1"><label>封装尺寸</label><select id="fSize"></select></div>
       <div class="field"><label>颜色</label><select id="fColor"></select></div>
-      <div class="field"><label>柜号</label><select id="fCab" onchange="checkSlot()"></select></div>
-      <div class="field" style="grid-column:1/-1"><label>行（可多选）</label><div id="fRows" class="chk-group"></div></div>
-      <div class="field" style="grid-column:1/-1"><label>列（可多选）</label><div id="fCols" class="chk-group"></div></div>
+      <div class="field" style="grid-column:1/-1"><label>选择柜号</label><div class="pick-bar" id="fCabBar"></div></div>
+      <div class="field" style="grid-column:1/-1"><label>在柜体图上点选格位（可多选）</label><div id="fGrid"></div></div>
       <div class="field" style="grid-column:1/-1"><div id="slotTip" class="slot-tip"></div></div>
       <div class="field" id="fReplaceField" style="grid-column:1/-1;display:none">
         <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fReplace"> 替换该仓位已有的 Tray（覆盖旧条目）</label>
@@ -312,9 +363,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121931;
+const BUILD=2026121932;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.119';
+const APP_VER='1.3.120';
 function electronOk(){ return !!(window.trayBridge&&window.trayBridge.isElectron); }
 function bridgeOk(){ return !!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut)); }
 let isElectron=electronOk(), hasBridge=bridgeOk();
@@ -333,12 +384,12 @@ const SORT_ORDER = {"BGA":["BGA 29*29","BGA 27*27","BGA 21*21","BGA 19*19","PBGA
 function findPhoto(size){for(const k in PHOTO_DATA){if(normKey(k)===normKey(size))return PHOTO_DATA[k];}return '';}
 function defaultData(){
   const cats=[...new Set(SEED_ITEMS.map(i=>i.cat))];
-  return { cabinets:7, rows:4, cols:8, categories:cats, colors:['粉色','红色'], items:SEED_ITEMS.map(i=>({...i, id:i.id||uid()})) };
+  return { cabinets:7, rows:4, cols:8, categories:cats, colors:['粉色','红色'], items:SEED_ITEMS.map(i=>({...i, id:i.id||uid()})), logs:[] };
 }
 function loadData(){
   try{
     const raw=localStorage.getItem(LS_KEY);
-    if(raw){ const d=JSON.parse(raw); if(d && d.items){ d.items.forEach(i=>{ if(!i.id) i.id=uid(); }); return d; } }
+    if(raw){ const d=JSON.parse(raw); if(d && d.items){ d.items.forEach(i=>{ if(!i.id) i.id=uid(); }); d.logs=Array.isArray(d.logs)?d.logs:[]; return d; } }
   }catch(e){}
   return defaultData();
 }
@@ -348,7 +399,7 @@ let DATA=loadData();
 /* ===================== 云端同步 ===================== */
 function cloudPayload(ts){
   return { v:1, ts:ts||Date.now(), cabinets:DATA.cabinets, rows:DATA.rows, cols:DATA.cols,
-    categories:DATA.categories, colors:DATA.colors, items:DATA.items };
+    categories:DATA.categories, colors:DATA.colors, items:DATA.items, logs:DATA.logs||[] };
 }
 function setStatus(t){ const el=document.getElementById('syncStatus'); if(el) el.textContent=t; }
 function fmtTs(ts){ if(!ts) return ''; const d=new Date(ts); return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`; }
@@ -464,7 +515,7 @@ async function cloudPush(){
 }
 
 /* ===================== 状态与路由 ===================== */
-const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'items',kw:'',sysKw:'',editId:null,tag:null,sizeSort:'def',collapsed:{},focusKw:false,focusSys:false,sizeEdit:null};
+const S={mode:'list',cat:null,size:null,color:null,activeCab:1,page:1,adminTab:'dashboard',kw:'',sysKw:'',editId:null,tag:null,sizeSort:'def',collapsed:{},focusKw:false,focusSys:false,sizeEdit:null,sortField:'size',sortDir:'def',focusId:null,photoFilter:'all'};
 const TAG_RANGES={'29-19':[19,29],'17-13':[13,17],'12-10':[10,12],'10-8':[8,10],'8-7':[7,8]};
 function sizeNum(s){const m=String(s).match(/(\d+(?:\.\d+)?)\*/);return m?parseFloat(m[1]):null}
 function jumpTag(tag){ S.tag=(S.tag===tag?null:tag); S.page=1; if(location.hash!=='#/sizes') location.hash='#/sizes'; else render(); }
@@ -501,6 +552,67 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function parseList(t){ return String(t||'').split(/[,，、]/).map(x=>parseInt(x.trim())).filter(n=>!isNaN(n)); }
 function arrJoin(a){ return (a||[]).join('、'); }
 function matchItems(cat,size,color){ return DATA.items.filter(i=>i.cat===cat&&i.size===size&&i.color===color); }
+
+/* ---------- 变更留痕 ---------- */
+function logAction(action,detail){
+  DATA.logs=Array.isArray(DATA.logs)?DATA.logs:[];
+  DATA.logs.push({ts:Date.now(),action,detail:String(detail||'')});
+  if(DATA.logs.length>50) DATA.logs=DATA.logs.slice(-50);
+}
+
+/* ---------- 撤销栈（仅内存，回滚最近一步，不批量改动数据） ---------- */
+let UNDO=[];
+function snapshotData(){ return {cabinets:DATA.cabinets,rows:DATA.rows,cols:DATA.cols,
+  categories:[...DATA.categories],colors:[...DATA.colors],
+  items:JSON.parse(JSON.stringify(DATA.items)),logs:JSON.parse(JSON.stringify(DATA.logs||[]))}; }
+function pushUndo(){ UNDO.push(snapshotData()); if(UNDO.length>20) UNDO.shift(); }
+function undoLast(){
+  if(!UNDO.length){ alert('暂无可撤销的操作'); return; }
+  if(!confirm('撤销上一步操作？将恢复到改动前的仓位与条目数据。')) return;
+  const s=UNDO.pop();
+  DATA.cabinets=s.cabinets;DATA.rows=s.rows;DATA.cols=s.cols;
+  DATA.categories=s.categories;DATA.colors=s.colors;DATA.items=s.items;DATA.logs=s.logs;
+  saveData(); render();
+}
+
+/* ---------- 仓位占用 / 状态判定（只读，不修改数据） ---------- */
+function slotKey(cab,r,c){ return cab+'-'+r+'-'+c; }
+function buildSlotMap(){
+  const m=new Map();
+  DATA.items.forEach(i=>{ if(i.cab!=null&&(i.rows||[]).length&&(i.cols||[]).length){
+    i.rows.forEach(r=>i.cols.forEach(c=>{ const k=slotKey(i.cab,r,c); if(!m.has(k))m.set(k,[]); m.get(k).push(i); })); }});
+  return m;
+}
+function isShareable(a,b){ return a.cat==='特殊'&&b.cat==='特殊'&&a.color!==b.color; }
+function itemStatus(i,slotMap){
+  if(i.cab==null) return 'free';
+  let st='ok';
+  (i.rows||[]).forEach(r=>(i.cols||[]).forEach(c=>{
+    const others=(slotMap.get(slotKey(i.cab,r,c))||[]).filter(x=>x.id!==i.id);
+    if(!others.length) return;
+    // 同分类同尺寸同颜色重复录入 → 冲突
+    if(others.some(x=>x.cat===i.cat&&x.size===i.size&&x.color===i.color)) st='conflict';
+    // 红粉异色同格且非特殊分类 → 分类异常
+    const colors=new Set([i.color,...others.map(x=>x.color)]);
+    if(colors.size>1&&i.cat!=='特殊') st=st==='conflict'?'conflict':'anomaly';
+  }));
+  return st;
+}
+const STATUS_META={
+  ok:{label:'有货位',cls:'st-ok'},
+  free:{label:'待分配',cls:'st-free'},
+  conflict:{label:'占用冲突',cls:'st-conflict'},
+  anomaly:{label:'分类异常',cls:'st-anomaly'}
+};
+function statusBadge(i,slotMap){
+  const st=itemStatus(i,slotMap),m=STATUS_META[st];
+  return `<span class="st-badge ${m.cls}">${m.label}</span>`;
+}
+function itemPhoto(i){ return i.photo||findPhoto(i.size)||''; }
+function hl(text,kw){
+  const t=esc(text); if(!kw) return t;
+  const k=esc(kw); return t.replace(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),x=>`<mark>${x}</mark>`);
+}
 
 /* ===================== 视图渲染 ===================== */
 function render(){
@@ -652,21 +764,108 @@ function renderAdmin(app){
   app.innerHTML=`
     <h2 style="margin:6px 0 10px">数据管理</h2>
     <div class="admin-tabs">
+      <div class="tab ${S.adminTab==='dashboard'?'active':''}" onclick="S.adminTab='dashboard';render()"><span>概览</span></div>
       <div class="tab ${S.adminTab==='items'?'active':''}" onclick="S.adminTab='items';render()"><span>Tray 条目</span></div>
       <div class="tab ${S.adminTab==='sizes'?'active':''}" onclick="S.adminTab='sizes';render()"><span>尺寸管理</span></div>
       <div class="tab ${S.adminTab==='cats'?'active':''}" onclick="S.adminTab='cats';render()"><span>封装分类</span></div>
+      <div class="tab ${S.adminTab==='photos'?'active':''}" onclick="S.adminTab='photos';render()"><span>图片库</span></div>
       <div class="tab ${S.adminTab==='photo'?'active':''}" onclick="S.adminTab='photo';render()"><span>图片处理</span></div>
       <div class="tab ${S.adminTab==='sys'?'active':''}" onclick="S.adminTab='sys';render()"><span>柜子数据</span></div>
       <div class="tab ${S.adminTab==='advanced'?'active':''}" onclick="S.adminTab='advanced';render()"><span>高级</span></div>
     </div>
     <div id="adminBody"></div>`;
   const body=document.getElementById('adminBody');
-  if(S.adminTab==='items') adminItems(body);
+  if(S.adminTab==='dashboard') adminDashboard(body);
+  else if(S.adminTab==='items') adminItems(body);
   else if(S.adminTab==='sizes') adminSizes(body);
   else if(S.adminTab==='cats') adminCats(body);
+  else if(S.adminTab==='photos') adminPhotos(body);
   else if(S.adminTab==='photo') adminPhoto(body);
   else if(S.adminTab==='advanced') adminAdvanced(body);
   else adminSys(body);
+}
+
+/* ---------- 第14项：数据概览看板 ---------- */
+function adminDashboard(body){
+  const slotMap=buildSlotMap();
+  const total=DATA.items.length;
+  const assigned=DATA.items.filter(i=>i.cab!=null).length;
+  const free=total-assigned;
+  const per=DATA.rows*DATA.cols;
+  const totalSlot=DATA.cabinets*per;
+  const usedSlot=slotMap.size;
+  const emptySlot=Math.max(0,totalSlot-usedSlot);
+  const noPhoto=DATA.items.filter(i=>!itemPhoto(i)).length;
+  let conflict=0,anomaly=0;
+  DATA.items.forEach(i=>{const st=itemStatus(i,slotMap);if(st==='conflict')conflict++;else if(st==='anomaly')anomaly++;});
+  const cabRows=[];
+  for(let n=1;n<=DATA.cabinets;n++){
+    let u=0; slotMap.forEach((v,k)=>{ if(parseInt(k.split('-')[0])===n) u++; });
+    cabRows.push({n,u,pct:per?Math.round(u/per*100):0});
+  }
+  const logs=(DATA.logs||[]).slice(-10).reverse();
+  const cabHtml=cabRows.map(r=>`
+    <div style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px">
+        <span>${r.n} 号柜</span><span class="muted">${r.u} / ${per} 格</span></div>
+      <div class="occ-bar"><i style="width:${r.pct}%"></i></div>
+    </div>`).join('');
+  const logHtml=logs.length?logs.map(l=>`
+    <div class="log-item"><span class="log-time">${fmtTs(l.ts)}</span>
+      <span class="log-action">${esc(l.action)}</span><span class="log-detail">${esc(l.detail)}</span></div>`).join('')
+    :'<div class="grp-empty">暂无变更记录</div>';
+  body.innerHTML=`
+    <div class="stat-grid">
+      <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">条目总数</div><div class="stat-sub">已分配 ${assigned} · 待分配 ${free}</div></div>
+      <div class="stat-card"><div class="stat-num">${emptySlot}</div><div class="stat-label">空位总数</div><div class="stat-sub">共 ${totalSlot} 格 · 已占 ${usedSlot}</div></div>
+      <div class="stat-card"><div class="stat-num">${noPhoto}</div><div class="stat-label">无照片条目</div><div class="stat-sub">可在图片库补传</div></div>
+      <div class="stat-card"><div class="stat-num" style="color:${conflict||anomaly?'var(--red)':'var(--ink)'}">${conflict+anomaly}</div><div class="stat-label">需复核</div><div class="stat-sub">冲突 ${conflict} · 异常 ${anomaly}</div></div>
+    </div>
+    <div class="card"><h3 style="margin-bottom:14px">各柜占用情况</h3>${cabHtml}</div>
+    <div class="card"><h3 style="margin-bottom:14px">最近变更记录</h3>${logHtml}</div>`;
+}
+
+/* ---------- 第10项：图片库集中管理 ---------- */
+function adminPhotos(body){
+  const f=S.photoFilter||'all';
+  const byPhoto={};
+  DATA.items.forEach(i=>{ const p=itemPhoto(i); if(p){ byPhoto[p]=byPhoto[p]||new Set(); byPhoto[p].add(i.size); } });
+  const dupPhoto=new Set(DATA.items.filter(i=>{ const p=itemPhoto(i); return p&&byPhoto[p].size>1; }).map(i=>i.id));
+  let list=DATA.items.slice();
+  if(f==='with') list=list.filter(i=>itemPhoto(i));
+  else if(f==='without') list=list.filter(i=>!itemPhoto(i));
+  else if(f==='dup') list=list.filter(i=>dupPhoto.has(i.id));
+  const counts={all:DATA.items.length,with:DATA.items.filter(i=>itemPhoto(i)).length,
+    without:DATA.items.filter(i=>!itemPhoto(i)).length,dup:dupPhoto.size};
+  const tabs=[['all','全部'],['with','有照片'],['without','无照片'],['dup','重复']]
+    .map(([k,label])=>`<button class="cab-btn ${f===k?'active':''}" onclick="S.photoFilter='${k}';render()">${label} ${counts[k]}</button>`).join('');
+  const cards=list.map(i=>{
+    const p=itemPhoto(i);
+    const loc=i.cab!=null?`${i.cab} 号柜 · ${arrJoin(i.rows)}行 ${arrJoin(i.cols)}列`:'待分配';
+    const thumb=p?`<img src="${p}" alt="">`:'<span>无照片</span>';
+    return `<div class="photo-card">
+      <div class="photo-thumb">${thumb}</div>
+      <div class="photo-meta">
+        <div class="pm-title">${esc(i.size)}</div>
+        <div class="pm-sub"><span class="tag ${i.color==='红色'?'red':'pink'}">${esc(i.color)}</span> · ${esc(i.cat)}<br>${loc}</div>
+        <div class="photo-actions">
+          <button class="btn btn-ghost btn-sm" onclick="pickItemPhoto('${i.id}')">换图</button>
+          ${p?`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="clearItemPhoto('${i.id}')">移除照片</button>`:''}
+          <button class="btn btn-ghost btn-sm" onclick="openForm('${i.id}')">编辑条目</button>
+        </div>
+      </div></div>`;
+  }).join('');
+  body.innerHTML=`
+    <div class="toolbar"><div class="pick-bar">${tabs}</div></div>
+    ${list.length?`<div class="photo-grid">${cards}</div>`:'<div class="grp-empty">该分组暂无条目</div>'}
+    <input type="file" id="itemPhotoFile" accept="image/*" style="display:none">`;
+}
+function pickItemPhoto(id){ S.photoItemId=id; const inp=document.getElementById('itemPhotoFile'); inp.value=''; inp.click(); }
+function clearItemPhoto(id){
+  const it=DATA.items.find(x=>x.id===id); if(!it) return;
+  if(!confirm('移除该条目的照片？仅删图片，不改动仓位与条目。')) return;
+  pushUndo(); it.photo=''; logAction('移除照片',`${it.cat} ${it.size} ${it.color}`);
+  saveData(); render();
 }
 
 function sortGroupItems(items,cat){
@@ -715,14 +914,31 @@ function onSysKw(el){ S.sysKw=el.value; S.focusSys=true; render(); }
 function toggleGroup(key){ S.collapsed[key]=!isCollapsed(key); render(); }
 function cycleSizeSort(){ S.sizeSort=S.sizeSort==='def'?'asc':(S.sizeSort==='asc'?'desc':'def'); render(); }
 
+function setSort(f){
+  if(S.sortField!==f){ S.sortField=f; S.sortDir='asc'; }
+  else{ S.sortDir=S.sortDir==='def'?'asc':(S.sortDir==='asc'?'desc':'def'); }
+  render();
+}
+function fieldVal(i,f){ return f==='size'?i.size:f==='color'?i.color:f==='cab'?(i.cab==null?-1:i.cab):(i.note||''); }
+function sortItemsByField(arr){
+  if(S.sortDir==='def') return arr;
+  const f=S.sortField;
+  return [...arr].sort((a,b)=>{
+    const x=fieldVal(a,f),y=fieldVal(b,f);
+    const c=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'zh',{numeric:true});
+    return S.sortDir==='asc'?c:-c;
+  });
+}
 function adminItems(body){
   const kw=S.kw.trim().toLowerCase();
+  const slotMap=buildSlotMap();
   const hit=DATA.items.filter(i=>!kw||[i.cat,i.size,i.color,i.note].join(' ').toLowerCase().includes(kw));
-  const sortLabel={def:'尺寸排序：默认',asc:'尺寸排序：升序',desc:'尺寸排序：降序'}[S.sizeSort];
-  const groups=DATA.categories.map(cat=>({cat,items:sortGroupItems(hit.filter(i=>i.cat===cat),cat)})).filter(g=>g.items.length);
+  const groups=DATA.categories.map(cat=>({cat,items:sortItemsByField(sortGroupItems(hit.filter(i=>i.cat===cat),cat))})).filter(g=>g.items.length);
+  const th=(f,label)=>{ const on=S.sortField===f; const arr=on?{def:'⇅',asc:'↑',desc:'↓'}[S.sortDir]:'';
+    return `<th class="sortable" onclick="setSort('${f}')">${label}<span class="arr">${arr}</span></th>`; };
   const head=`<div class="toolbar">
       <input type="search" id="kwInput" placeholder="搜索分类 / 尺寸 / 颜色 / 备注…" value="${esc(S.kw)}" oninput="onKw(this)">
-      <button class="btn btn-blue btn-sm" onclick="cycleSizeSort()">${sortLabel}</button>
+      <button class="btn btn-blue btn-sm" onclick="undoLast()">撤销上一步</button>
       <button class="btn btn-orange" onclick="openForm()">＋ 新增条目</button>
     </div>`;
   const blocks=groups.map(g=>{
@@ -736,13 +952,14 @@ function adminItems(body){
     let gbody='';
     if(!collapsed){
       gbody=`<div class="grp-body"><table class="table">
-          <thead><tr><th>尺寸</th><th>颜色</th><th>柜号</th><th>行</th><th>列</th><th>备注</th><th>操作</th></tr></thead>
-          <tbody>${g.items.map(i=>{const free=i.cab==null; return `<tr>
-            <td>${esc(i.size)}</td>
+          <thead><tr><th>状态</th>${th('size','尺寸')}${th('color','颜色')}${th('cab','柜号')}<th>行</th><th>列</th>${th('note','备注')}<th>操作</th></tr></thead>
+          <tbody>${g.items.map(i=>{const free=i.cab==null; return `<tr class="${S.focusId===i.id?'row-focus':''}">
+            <td>${statusBadge(i,slotMap)}</td>
+            <td>${hl(i.size,kw)}</td>
             <td><span class="tag ${i.color==='红色'?'red':'pink'}">${esc(i.color)}</span></td>
-            <td>${free?'<span class="muted">未分配</span>':i.cab}</td><td>${free?'—':arrJoin(i.rows)}</td><td>${free?'—':arrJoin(i.cols)}</td>
-            <td>${esc(i.note||'')}</td>
-            <td><button class="btn btn-ghost btn-sm" onclick="openForm('${i.id}')">${free?'分配仓位':'编辑'}</button>
+            <td>${free?'<span class="muted">未分配</span>':hl(String(i.cab),kw)}</td><td>${free?'—':arrJoin(i.rows)}</td><td>${free?'—':arrJoin(i.cols)}</td>
+            <td>${hl(i.note||'',kw)}</td>
+            <td><button class="btn btn-ghost btn-sm" onclick="S.focusId='${i.id}';openForm('${i.id}')">${free?'分配仓位':'编辑'}</button>
                 ${free?`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="deleteItem('${i.id}')">删除</button>`:`<button class="btn btn-ghost btn-sm" style="color:var(--red)" onclick="releaseItem('${i.id}')">撤仓位</button>`}</td>
           </tr>`;}).join('')}</tbody>
         </table></div>`;
@@ -1339,6 +1556,9 @@ function adminPhoto(body){
 }
 
 /* ---------- 条目 CRUD ---------- */
+const FORM={cab:1,cells:new Set()};
+function formRows(){return [...new Set([...FORM.cells].map(k=>parseInt(k.split('-')[0])))];}
+function formCols(){return [...new Set([...FORM.cells].map(k=>parseInt(k.split('-')[1])))];}
 function openForm(id){
   S.editId=id||null;
   const it=id?DATA.items.find(x=>x.id===id):null;
@@ -1347,25 +1567,49 @@ function openForm(id){
   fillSelect('fColor',DATA.colors,it?it.color:'粉色');
   refreshSizes();
   if(it) document.getElementById('fSize').value=it.size;
-  fillNumSelect('fCab',DATA.cabinets,it?it.cab:1);
-  fillChk('fRows',DATA.rows,it?it.rows:[]);
-  fillChk('fCols',DATA.cols,it?it.cols:[]);
+  FORM.cab=it&&it.cab!=null?it.cab:1;
+  FORM.cells=new Set();
+  if(it&&it.rows&&it.cols) it.rows.forEach(r=>it.cols.forEach(c=>FORM.cells.add(r+'-'+c)));
   document.getElementById('fNote').value=it?it.note:'';
   const _rf=document.getElementById('fReplace'); if(_rf) _rf.checked=false;
   const _rfield=document.getElementById('fReplaceField'); if(_rfield) _rfield.style.display='none';
-  checkSlot();
+  renderFormGrid(); checkSlot();
   document.getElementById('mask').classList.add('show');
+}
+function renderFormGrid(){
+  const bar=document.getElementById('fCabBar');
+  bar.innerHTML=Array.from({length:DATA.cabinets},(_,i)=>i+1).map(n=>
+    `<button class="cab-btn ${n===FORM.cab?'active':''}" onclick="setFormCab(${n})">${n}号柜</button>`).join('');
+  const occ=new Set();
+  DATA.items.forEach(x=>{ if(x.id===S.editId||x.cab!==FORM.cab)return;
+    (x.rows||[]).forEach(r=>(x.cols||[]).forEach(c=>occ.add(r+'-'+c))); });
+  let rowsHtml='';
+  for(let r=1;r<=DATA.rows;r++){
+    let cells='';
+    for(let c=1;c<=DATA.cols;c++){
+      const k=r+'-'+c;
+      let cls='pick-cell';
+      if(occ.has(k)) cls+=' occ';
+      if(FORM.cells.has(k)) cls+=' sel';
+      cells+=`<div class="${cls}" onclick="toggleCell(${r},${c})">${r}-${c}</div>`;
+    }
+    rowsHtml+=`<div class="pick-row" style="grid-template-columns:repeat(${DATA.cols},1fr)">${cells}</div>`;
+  }
+  document.getElementById('fGrid').innerHTML=rowsHtml+`
+    <div class="pick-legend">
+      <span><i style="background:#e8f3c9;border:1px solid #A6B4C0"></i>空位可选</span>
+      <span><i style="background:#c9d3dd"></i>已被占用</span>
+      <span><i style="background:var(--orange2);border:1px solid var(--orange)"></i>已选格位</span>
+    </div>`;
+}
+function setFormCab(n){ FORM.cab=n; FORM.cells.clear(); renderFormGrid(); checkSlot(); }
+function toggleCell(r,c){
+  const k=r+'-'+c;
+  if(FORM.cells.has(k)) FORM.cells.delete(k); else FORM.cells.add(k);
+  renderFormGrid(); checkSlot();
 }
 function fillSelect(id,arr,sel){
   document.getElementById(id).innerHTML=arr.map(v=>`<option ${v===sel?'selected':''}>${esc(v)}</option>`).join('');
-}
-function fillNumSelect(id,n,sel){
-  document.getElementById(id).innerHTML=Array.from({length:n},(_,i)=>i+1).map(v=>`<option value="${v}" ${v===sel?'selected':''}>${v}号</option>`).join('');
-}
-function fillChk(id,n,sel){
-  const selSet=new Set(sel);
-  document.getElementById(id).innerHTML=Array.from({length:n},(_,i)=>i+1).map(v=>
-    `<label><input type="checkbox" value="${v}" ${selSet.has(v)?'checked':''} onchange="checkSlot()">${v}</label>`).join('');
 }
 function existingSizes(cat){ return [...new Set(DATA.items.filter(i=>i.cat===cat).map(i=>i.size))]; }
 function refreshSizes(){
@@ -1389,24 +1633,13 @@ function slotOccupants(cab,rows,cols,excludeId,curCat,curColor){
 }
 function checkSlot(){
   const tip=document.getElementById('slotTip');
-  const cab=parseInt(document.getElementById('fCab').value)||0;
+  const cab=FORM.cab, rows=formRows(), cols=formCols();
   const curCat=document.getElementById('fCat').value;
   const curColor=document.getElementById('fColor').value;
-  const rows=[...document.querySelectorAll('#fRows input:checked')].map(c=>parseInt(c.value));
-  const cols=[...document.querySelectorAll('#fCols input:checked')].map(c=>parseInt(c.value));
-  const occRows=new Set(), occCols=new Set();
-  DATA.items.forEach(x=>{
-    if(x.id===S.editId||x.cab!==cab) return;
-    if(curCat==='特殊'&&x.cat==='特殊'&&x.color!==curColor) return;
-    (x.rows||[]).forEach(r=>occRows.add(r));
-    (x.cols||[]).forEach(c=>occCols.add(c));
-  });
-  document.querySelectorAll('#fRows label').forEach(l=>{const v=parseInt(l.querySelector('input').value);l.classList.toggle('occupied',occRows.has(v));});
-  document.querySelectorAll('#fCols label').forEach(l=>{const v=parseInt(l.querySelector('input').value);l.classList.toggle('occupied',occCols.has(v));});
-  if(!rows.length||!cols.length){ tip.className='slot-tip'; tip.textContent=''; return; }
-  const occ=slotOccupants(cab,rows,cols,S.editId,curCat,curColor);
   const replaceField=document.getElementById('fReplaceField');
   const replaceBox=document.getElementById('fReplace');
+  if(!rows.length||!cols.length){ tip.className='slot-tip'; tip.textContent='请在柜体图上点选格位'; if(replaceField)replaceField.style.display='none'; if(replaceBox)replaceBox.checked=false; return; }
+  const occ=slotOccupants(cab,rows,cols,S.editId,curCat,curColor);
   if(occ.length){
     const d=occ[0].x;
     tip.className='slot-tip warn';
@@ -1425,38 +1658,48 @@ function saveItem(){
   const cat=document.getElementById('fCat').value;
   const size=document.getElementById('fSize').value.trim();
   const color=document.getElementById('fColor').value;
-  const cab=parseInt(document.getElementById('fCab').value)||1;
-  const rows=[...document.querySelectorAll('#fRows input:checked')].map(c=>parseInt(c.value));
-  const cols=[...document.querySelectorAll('#fCols input:checked')].map(c=>parseInt(c.value));
+  const cab=FORM.cab, rows=formRows(), cols=formCols();
   const note=document.getElementById('fNote').value.trim();
   if(!cat){ alert('请选择封装形式'); return; }
   if(!size){ alert('请选择封装尺寸'); return; }
-  if(!rows.length){ alert('请至少选择一行'); return; }
-  if(!cols.length){ alert('请至少选择一列'); return; }
+  if(!rows.length){ alert('请在柜体图上点选格位'); return; }
   const slot=slotOccupants(cab,rows,cols,S.editId,cat,color);
   const replaceBox=document.getElementById('fReplace');
   const doReplace=!!(replaceBox&&replaceBox.checked);
   if(slot.length&&!doReplace){ const d=slot[0].x; alert('仓位冲突：柜 '+cab+' 行 '+arrJoin(slot[0].rows)+' 列 '+arrJoin(slot[0].cols)+' 已被 '+d.size+'（'+d.color+'）占用；如需覆盖请勾选「替换该仓位已有的 Tray」'); return; }
-  if(slot.length&&doReplace){ const oldIds=new Set(slot.map(o=>o.x.id)); DATA.items=DATA.items.filter(x=>!oldIds.has(x.id)); }
+  if(slot.length&&doReplace){
+    const names=slot.map(o=>o.x.size+'（'+o.x.color+'）').join('、');
+    if(!confirm(`将覆盖 ${names} 所在仓位，确认替换？此操作会移除这些旧条目。`)) return;
+  }
+  pushUndo();
+  let replaced=[];
+  if(slot.length&&doReplace){ replaced=slot.map(o=>o.x); const oldIds=new Set(replaced.map(o=>o.id)); DATA.items=DATA.items.filter(x=>!oldIds.has(x.id)); }
   const obj={cat,size,color,cab,rows,cols,note};
   if(S.editId){
     const it=DATA.items.find(x=>x.id===S.editId); Object.assign(it,obj);
+    logAction('编辑条目',`${cat} ${size} ${color} · ${cab}号柜`);
   }else{
     obj.id=uid(); obj.photo=''; DATA.items.push(obj);
+    logAction('新增条目',`${cat} ${size} ${color} · ${cab}号柜`);
   }
+  if(replaced.length) logAction('覆盖仓位',`替换 ${replaced.map(o=>o.size+'('+o.color+')').join('、')}`);
   saveData(); closeModal(); render();
 }
 function releaseItem(id){
-  if(!confirm('撤掉该 Tray 的仓位？尺寸将保留为未分配记录。')) return;
-  const it=DATA.items.find(x=>x.id===id);
-  if(it){ it.cab=null; it.rows=[]; it.cols=[]; }
+  const it=DATA.items.find(x=>x.id===id); if(!it) return;
+  if(!confirm('撤掉该 Tray 的仓位？尺寸将保留为未分配记录，可在条目里重新点选格位。')) return;
+  pushUndo();
+  it.cab=null; it.rows=[]; it.cols=[];
+  logAction('撤仓位',`${it.cat} ${it.size} ${it.color}`);
   saveData(); render();
 }
 function deleteItem(id){
   const it=DATA.items.find(x=>x.id===id);
   if(!it) return;
   if(!confirm(`删除 ${it.color}「${it.size}」这条占位记录？仅删此条，不改动尺寸管理。`)) return;
+  pushUndo();
   DATA.items=DATA.items.filter(x=>x.id!==id);
+  logAction('删除条目',`${it.cat} ${it.size} ${it.color}`);
   saveData(); render();
 }
 
@@ -1485,10 +1728,12 @@ function confirmSizeModal(){
   const v=document.getElementById('sizeName').value.trim();
   if(!v){ alert('请输入尺寸名称'); return; }
   const cat=document.getElementById('sizeCat').value;
+  pushUndo();
   if(S.sizeEdit.mode==='rename'){
     const old=S.sizeEdit.old;
     if(existingSizes(cat).some(s=>normKey(s)===normKey(v)&&s!==old)){ alert('该尺寸在「'+cat+'」下已存在'); return; }
     DATA.items.forEach(i=>{ if(i.cat===cat&&i.size===old) i.size=v; });
+    logAction('改名尺寸',`${cat} ${old} → ${v}`);
   }else{
     if(existingSizes(cat).some(s=>normKey(s)===normKey(v))){ alert('该尺寸在「'+cat+'」下已存在，请勿重复添加'); return; }
     const colors=[...document.querySelectorAll('#sizeColorField input:checked')].map(c=>c.value);
@@ -1496,13 +1741,16 @@ function confirmSizeModal(){
     colors.forEach(color=>{
       DATA.items.push({id:uid(),cat,size:v,color,cab:null,rows:[],cols:[],note:'',photo:''});
     });
+    logAction('新增尺寸',`${cat} ${v}（${colors.join('/')}）`);
   }
   saveData(); closeSizeModal(); render();
 }
 function deleteSize(cat,size){
   const n=DATA.items.filter(i=>i.cat===cat&&i.size===size).length;
-  if(!confirm(`确认删除尺寸「${size}」及其 ${n} 条仓位记录？此操作不可恢复。`)) return;
+  if(!confirm(`确认删除尺寸「${size}」及其 ${n} 条仓位记录？此操作可在条目里用「撤销上一步」回退。`)) return;
+  pushUndo();
   DATA.items=DATA.items.filter(i=>!(i.cat===cat&&i.size===size));
+  logAction('删除尺寸',`${cat} ${size}（${n} 条）`);
   saveData(); render();
 }
 function pickSizePhoto(cat,size){
@@ -1526,13 +1774,13 @@ function addCat(){
   const v=document.getElementById('newCat').value.trim();
   if(!v) return;
   if(DATA.categories.includes(v)){ alert('该分类已存在'); return; }
-  DATA.categories.push(v); saveData(); render();
+  pushUndo(); DATA.categories.push(v); logAction('新增分类',v); saveData(); render();
 }
 function delCat(c){
   const n=DATA.items.filter(i=>i.cat===c).length;
   if(n>0){ alert(`该分类下还有 ${n} 条 Tray 条目，请先迁移或删除后再删分类`); return; }
   if(!confirm(`确认删除分类「${c}」？`)) return;
-  DATA.categories=DATA.categories.filter(x=>x!==c); saveData(); render();
+  pushUndo(); DATA.categories=DATA.categories.filter(x=>x!==c); logAction('删除分类',c); saveData(); render();
 }
 
 /* ---------- 系统 ---------- */
@@ -1597,9 +1845,13 @@ function clearWebToken(){
   updateTokenTip(); setStatus('只读 · 本机数据');
 }
 function saveCfg(){
-  DATA.cabinets=parseInt(document.getElementById('cfgCab').value)||7;
-  DATA.rows=parseInt(document.getElementById('cfgRows').value)||4;
-  DATA.cols=parseInt(document.getElementById('cfgCols').value)||8;
+  const c=parseInt(document.getElementById('cfgCab').value)||7;
+  const r=parseInt(document.getElementById('cfgRows').value)||4;
+  const col=parseInt(document.getElementById('cfgCols').value)||8;
+  if(!confirm(`保存布局：${c} 柜 × ${r} 行 × ${col} 列？若与现有仓位不符，可能导致格位显示异常。`)) return;
+  pushUndo();
+  DATA.cabinets=c; DATA.rows=r; DATA.cols=col;
+  logAction('修改布局',`${c}柜 ${r}行 ${col}列`);
   saveData(); alert('布局已保存');
 }
 function exportData(){
@@ -1613,7 +1865,7 @@ function importData(inp){
   r.onload=()=>{ try{
       const d=JSON.parse(r.result);
       if(!d.items||!Array.isArray(d.items)) throw new Error('格式不正确');
-      DATA=d; saveData(); baseTs=0; localStorage.setItem(LS_BASE,'0'); alert('导入成功'); render();
+      d.logs=Array.isArray(d.logs)?d.logs:[]; DATA=d; saveData(); baseTs=0; localStorage.setItem(LS_BASE,'0'); alert('导入成功'); render();
     }catch(e){ alert('导入失败：'+e.message); } };
   r.readAsText(f); inp.value='';
 }
@@ -1622,13 +1874,20 @@ function resetDefault(){
   localStorage.removeItem(LS_KEY); localStorage.removeItem(LS_TS); localStorage.removeItem(LS_BASE); localTs=0; baseTs=0; DATA=defaultData(); render();
 }
 
-/* size-manage photo upload: bind image to all items of that size */
+/* 图片上传：尺寸级绑整组 / 条目级绑单条 */
 document.addEventListener('change',e=>{
-  if(e.target.id!=='sizePhotoFile') return;
+  if(e.target.id!=='sizePhotoFile'&&e.target.id!=='itemPhotoFile') return;
   const f=e.target.files[0]; if(!f) return;
   compressPhoto(f,url=>{
-    const t=S.sizePhotoTarget||{};
-    DATA.items.forEach(i=>{ if(i.cat===t.cat&&i.size===t.size) i.photo=url; });
+    pushUndo();
+    if(e.target.id==='itemPhotoFile'&&S.photoItemId){
+      const it=DATA.items.find(i=>i.id===S.photoItemId);
+      if(it){ it.photo=url; logAction('更换照片',`${it.cat} ${it.size} ${it.color}`); }
+    }else{
+      const t=S.sizePhotoTarget||{};
+      const n=DATA.items.filter(i=>{ if(i.cat===t.cat&&i.size===t.size){ i.photo=url; return true; } return false; }).length;
+      logAction('批量传图',`${t.cat} ${t.size}（${n} 条）`);
+    }
     saveData(); render();
   });
 });
