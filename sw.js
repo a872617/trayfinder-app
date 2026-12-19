@@ -1,5 +1,5 @@
 /* 次品 Color Tray 查找系统 —— 离线兜底 Service Worker */
-const CACHE = 'trayfinder-v1';
+const CACHE = 'trayfinder-v2';
 const ASSETS = [
   './index.html',
   './icons/icon-192.png',
@@ -21,6 +21,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
+
+  // 云端数据：纯网络拉取，绝不进 SW 缓存，避免一直返回旧副本（离线由本机 localStorage 兜底）
+  if (req.url.includes('tray.json')) return;
 
   // 页面导航：network-first，在线取最新（保证热更新），离线回退缓存
   if (req.mode === 'navigate') {
