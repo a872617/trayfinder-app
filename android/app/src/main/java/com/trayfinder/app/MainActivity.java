@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
     private void injectBridge() {
         String js = "window.trayBridge={isElectron:false,canWrite:true,"
                 + "cloudGet:function(){return JSON.parse(AndroidBridge.cloudGet());},"
-                + "cloudPut:function(p){return JSON.parse(AndroidBridge.cloudPut(p));},"
+                + "cloudPut:function(p){return JSON.parse(AndroidBridge.cloudPut(JSON.stringify(p)));},"
                 + "reloadShell:function(){return JSON.parse(AndroidBridge.reloadShell());}};";
         web.evaluateJavascript(js, null);
     }
@@ -243,6 +243,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String cloudPut(String payload) {
             try {
+                if (payload == null || payload.trim().isEmpty()) {
+                    return "{\"ok\":false,\"message\":\"空数据，拒绝上传\"}";
+                }
+                /* 校验必须是合法 JSON 对象，防止把 undefined/非法文本写坏云端 */
+                try { new JSONObject(payload); }
+                catch (Exception je) { return "{\"ok\":false,\"message\":\"数据格式非法，拒绝上传\"}"; }
                 String api = "/repos/" + GH_OWNER + "/" + GH_REPO + "/contents/" + DATA_PATH;
                 String content = Base64.encodeToString(payload.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
                 String sha = null;

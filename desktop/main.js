@@ -58,7 +58,9 @@ async function cloudGet() {
   if (status === 404) return { ok: false, message: '云端暂无数据' };
   if (status !== 200) return { ok: false, message: 'HTTP ' + status + (json && json.message ? ': ' + json.message : '') };
   let data = null, ts = 0;
-  try { data = JSON.parse(b64dec(json.content)); ts = parseInt(data.ts || '0') || 0; } catch (e) {}
+  try { data = JSON.parse(b64dec(json.content)); ts = parseInt(data.ts || '0') || 0; }
+  catch (e) { return { ok: false, message: '云端数据格式异常' }; }
+  if (!data || !Array.isArray(data.items)) return { ok: false, message: '云端数据为空或格式异常' };
   return { ok: true, ts, data, sha: json.sha };
 }
 
@@ -76,6 +78,40 @@ async function cloudPut(payload) {
 
 ipcMain.handle('cloud:get', () => cloudGet());
 ipcMain.handle('cloud:put', (_e, payload) => cloudPut(payload));
+
+/* ===== 离线缓存：最后一次在线成功更新的壳与数据落盘，离线重启沿用 ===== */
+const cacheDir = app.getPath('userData');
+const cacheShellFile = path.join(cacheDir, 'shell-cache.html');
+const cacheMetaFile = path.join(cacheDir, 'shell-cache.json');
+const cacheDataFile = path.join(cacheDir, 'data-cache.json');
+
+function readCacheMeta() {
+  try { return JSON.parse(fs.readFileSync(cacheMetaFile, 'utf8')); } catch (e) { return null; }
+}
+/* 选壳：优先本地缓存壳（最后在线更新版），缺失/损坏才回退打包内置壳 */
+function pickShell() {
+  const builtin = path.join(__dirname, 'app', 'index.html');
+  const builtinBuild = readBuildFromFile(builtin);
+  const meta = readCacheMeta();
+  if (meta && meta.build > 0 && fs.existsSync(cacheShellFile)) {
+    const cacheBuild = readBuildFromFile(cacheShellFile);
+    if (cacheBuild > 0) return { file: cacheShellFile, build: cacheBuild };
+  }
+  return { file: builtin, build: builtinBuild };
+}
+
+ipcMain.handle('data:readCache', () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(cacheDataFile, 'utf8'));
+    return { ok: true, data: j.data, ts: j.ts, baseTs: j.baseTs };
+  } catch (e) { return { ok: false }; }
+});
+ipcMain.handle('data:writeCache', (_e, payload) => {
+  try {
+    fs.writeFileSync(cacheDataFile, JSON.stringify(payload), 'utf8');
+    return { ok: true };
+  } catch (e) { return { ok: false, message: String(e && e.message || e) }; }
+});
 
 /* ===== 客户端：自启 / 全屏 / 退出 ===== */
 let mainWindow = null;
@@ -113,8 +149,19 @@ ipcMain.handle('win:exitFullscreen', () => {
   return { fullscreen: false };
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
-ipcMain.handle('shell:reload', () => {
-  if (mainWindow) mainWindow.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(() => {});
+ipcMain.handle('shell:reload', async () => {
+  if (!mainWindow) return { ok: false };
+  try {
+    const html = await httpGetText(REMOTE_URL, 8000);
+    const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
+    if (m) {
+      fs.writeFileSync(cacheShellFile, html, 'utf8');
+      fs.writeFileSync(cacheMetaFile, JSON.stringify({ build: parseInt(m[1]), savedAt: Date.now() }), 'utf8');
+    }
+    mainWindow.loadFile(cacheShellFile).catch(() => {});
+  } catch (e) {
+    mainWindow.reload();
+  }
   return { ok: true };
 });
 
@@ -141,17 +188,19 @@ function httpGetText(targetUrl, timeoutMs) {
     req.end();
   });
 }
-async function silentShellCheck(win, localFile) {
+async function silentShellCheck(win, currentFile, currentBuild) {
   try {
-    const localBuild = readBuildFromFile(localFile);
     const html = await httpGetText(REMOTE_URL, 8000);
     const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
     if (!m) return;
     const remoteBuild = parseInt(m[1]);
-    if (remoteBuild > localBuild && !win.isDestroyed()) {
-      win.loadURL(REMOTE_URL + '?t=' + Date.now()).catch(() => {});
+    if (remoteBuild > currentBuild) {
+      /* 落盘成本地缓存壳，再以 file:// 加载，保持同源；离线重启可直接复用 */
+      fs.writeFileSync(cacheShellFile, html, 'utf8');
+      fs.writeFileSync(cacheMetaFile, JSON.stringify({ build: remoteBuild, savedAt: Date.now() }), 'utf8');
+      if (!win.isDestroyed()) win.loadFile(cacheShellFile).catch(() => {});
     }
-  } catch (e) { /* 离线/超时：保持本地壳 */ }
+  } catch (e) { /* 离线/超时：保持当前壳 */ }
 }
 
 function createWindow() {
@@ -170,17 +219,18 @@ function createWindow() {
     }
   });
   mainWindow = win;
-  const localFile = path.join(__dirname, 'app', 'index.html');
+  const builtinFile = path.join(__dirname, 'app', 'index.html');
+  const shell = pickShell();
   let booted = false;
   win.once('ready-to-show', () => { if (!win.isDestroyed()) win.show(); });
-  const fallback = () => { if (booted) return; booted = true; win.loadFile(localFile); };
+  const fallback = () => { if (booted) return; booted = true; win.loadFile(builtinFile); };
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => {
     if (isMain && code !== -3) fallback();   // -3 为导航中止(重载/跳转)，不视为失败
   });
-  // 本地打包壳立即渲染，避免启动白屏等待网络
-  win.loadFile(localFile);
-  // 后台静默探活线上壳，BUILD 更高再切换
-  silentShellCheck(win, localFile);
+  // 优先加载本地缓存壳（最后在线更新版），缺失/损坏再回退打包内置壳
+  win.loadFile(shell.file);
+  // 后台静默探活线上壳，BUILD 更高则落盘缓存并切换
+  silentShellCheck(win, shell.file, shell.build);
 }
 
 app.whenReady().then(() => {
