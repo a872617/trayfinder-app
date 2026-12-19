@@ -192,7 +192,7 @@ header.topbar .ver{color:var(--muted);font-size:12px}
 .pl-stage{display:flex;justify-content:center;align-items:flex-start;gap:14px}
 .pl-box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;display:inline-flex;flex-direction:column;align-items:center;gap:6px;min-height:0}
 .pl-box .cap{font-size:12px;color:var(--muted)}
-.pl-box canvas{display:block;margin:0 auto;max-width:100%;max-height:130vh;width:auto;height:auto;object-fit:contain;border-radius:10px;background:#fff}
+.pl-box canvas{display:block;margin:0 auto;max-width:100%;max-height:110vh;width:auto;height:auto;object-fit:contain;border-radius:10px;background:#fff}
 .pl-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
 .pl-row .btn-sm{padding:6px 10px;font-size:13px}
 .pl-stat{font-size:11px;color:var(--muted);margin-top:4px}
@@ -312,9 +312,9 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026121929;
+const BUILD=2026121930;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.117';
+const APP_VER='1.3.118';
 function electronOk(){ return !!(window.trayBridge&&window.trayBridge.isElectron); }
 function bridgeOk(){ return !!(window.trayBridge&&(window.trayBridge.cloudGet||window.trayBridge.cloudPut)); }
 let isElectron=electronOk(), hasBridge=bridgeOk();
@@ -993,8 +993,8 @@ function adminPhoto(body){
       <div class="pl-stat" id="plStat">输出 360×760（9:19），JPG 压缩到预览清晰度</div>
     </div>
     <div class="pl-stage">
-      <div class="pl-box"><div class="cap">原图</div><canvas id="plSrc"></canvas></div>
-      <div class="pl-box"><div class="cap">处理后预览（9:19）</div><canvas id="plOut"></canvas></div>
+      <div class="pl-box"><div class="cap">原图</div><canvas id="plSrc" width="180" height="320"></canvas></div>
+      <div class="pl-box"><div class="cap">处理后预览（9:19）</div><canvas id="plOut" width="180" height="320"></canvas></div>
     </div>
   </div>`;
 
