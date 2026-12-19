@@ -47,10 +47,12 @@ public class MainActivity extends Activity {
     /** 令牌打包时注入，源码保持占位符 */
     private static final String TOKEN = "__GH_TOKEN__";
     private static final int REQ_FILE = 1001;
+    private static final int REQ_CAMERA = 1002;
 
     private WebView web;
     private File cacheFile;
     private ValueCallback<Uri[]> fileCb;
+    private Uri cameraUri;
     private boolean reloaded = false;
 
     @Override
@@ -78,14 +80,29 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = callback;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
-                try {
-                    startActivityForResult(intent, REQ_FILE);
-                } catch (Exception e) {
-                    if (fileCb != null) fileCb.onReceiveValue(null);
-                    fileCb = null;
+                boolean capture = params != null && params.isCaptureEnabled();
+                if (capture) {
+                    try {
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                        startActivityForResult(cam, REQ_CAMERA);
+                    } catch (Exception e) {
+                        if (fileCb != null) fileCb.onReceiveValue(null);
+                        fileCb = null;
+                    }
+                } else {
+                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("image/*");
+                    try {
+                        startActivityForResult(intent, REQ_FILE);
+                    } catch (Exception e) {
+                        if (fileCb != null) fileCb.onReceiveValue(null);
+                        fileCb = null;
+                    }
                 }
                 return true;
             }
@@ -108,6 +125,16 @@ public class MainActivity extends Activity {
                 fileCb.onReceiveValue(result);
                 fileCb = null;
             }
+        } else if (requestCode == REQ_CAMERA) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && cameraUri != null) {
+                result = new Uri[]{cameraUri};
+            }
+            if (fileCb != null) {
+                fileCb.onReceiveValue(result);
+                fileCb = null;
+            }
+            cameraUri = null;
         }
     }
 
