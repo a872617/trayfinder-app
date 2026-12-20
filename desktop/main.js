@@ -100,10 +100,26 @@ function pickShell() {
   const builtinBuild = readBuildFromFile(builtin);
   const meta = readCacheMeta();
   if (meta && meta.build > 0 && fs.existsSync(cacheShellFile)) {
+    let size = 0;
+    try { size = fs.statSync(cacheShellFile).size; } catch (e) { size = 0; }
     const cacheBuild = readBuildFromFile(cacheShellFile);
-    if (cacheBuild > 0) return { file: cacheShellFile, build: cacheBuild };
+    if (cacheBuild > 0 && size > 1024) return { file: cacheShellFile, build: cacheBuild };
   }
   return { file: builtin, build: builtinBuild };
+}
+
+/* 缓存壳原子落盘：先写临时文件再改名，避免写一半断电/崩溃留下损坏缓存 */
+function writeShellCache(html, build) {
+  const tmp = cacheShellFile + '.tmp';
+  fs.writeFileSync(tmp, html, 'utf8');
+  fs.writeFileSync(cacheMetaFile, JSON.stringify({ build, savedAt: Date.now() }), 'utf8');
+  try { fs.renameSync(tmp, cacheShellFile); }
+  catch (e) { fs.writeFileSync(cacheShellFile, html, 'utf8'); }
+}
+/* 丢弃损坏/过期的本地缓存壳，回退内置壳 */
+function clearShellCache() {
+  try { fs.unlinkSync(cacheShellFile); } catch (e) {}
+  try { fs.unlinkSync(cacheMetaFile); } catch (e) {}
 }
 
 ipcMain.handle('data:readCache', () => {
@@ -156,19 +172,21 @@ ipcMain.handle('win:exitFullscreen', () => {
 });
 ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
 ipcMain.handle('shell:reload', async () => {
-  if (!mainWindow) return { ok: false };
+  if (!mainWindow) return { ok: false, message: '窗口未就绪' };
   try {
     const html = await fetchShellHtml();
     const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
-    if (m) {
-      fs.writeFileSync(cacheShellFile, html, 'utf8');
-      fs.writeFileSync(cacheMetaFile, JSON.stringify({ build: parseInt(m[1]), savedAt: Date.now() }), 'utf8');
-    }
-    mainWindow.loadFile(cacheShellFile).catch(() => {});
+    if (!m) throw new Error('远程壳缺少 BUILD 标识');
+    const remoteBuild = parseInt(m[1], 10);
+    writeShellCache(html, remoteBuild);
+    if (!mainWindow.isDestroyed()) mainWindow.loadFile(cacheShellFile).catch(() => {});
+    return { ok: true, build: remoteBuild };
   } catch (e) {
-    mainWindow.reload();
+    /* 拉取失败/校验不过：丢弃损坏缓存，回退内置壳，避免一直卡在旧缓存 */
+    clearShellCache();
+    if (!mainWindow.isDestroyed()) mainWindow.reload();
+    return { ok: false, message: String((e && e.message) || e) };
   }
-  return { ok: true };
 });
 
 /* ===== 启动提速：本地壳先渲染秒开，后台静默比对线上 BUILD，更高才切换 ===== */
@@ -210,11 +228,10 @@ async function silentShellCheck(win, currentFile, currentBuild) {
     const html = await fetchShellHtml();
     const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
     if (!m) return;
-    const remoteBuild = parseInt(m[1]);
+    const remoteBuild = parseInt(m[1], 10);
     if (remoteBuild > currentBuild) {
       /* 落盘成本地缓存壳，再以 file:// 加载，保持同源；离线重启可直接复用 */
-      fs.writeFileSync(cacheShellFile, html, 'utf8');
-      fs.writeFileSync(cacheMetaFile, JSON.stringify({ build: remoteBuild, savedAt: Date.now() }), 'utf8');
+      writeShellCache(html, remoteBuild);
       if (!win.isDestroyed()) win.loadFile(cacheShellFile).catch(() => {});
     }
   } catch (e) { /* 离线/超时：保持当前壳 */ }
