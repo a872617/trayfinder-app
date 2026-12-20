@@ -80,29 +80,14 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = callback;
-                boolean capture = params != null && params.isCaptureEnabled();
-                if (capture) {
-                    try {
-                        ContentValues v = new ContentValues();
-                        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                        cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-                        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                        if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-                        startActivityForResult(cam, REQ_CAMERA);
-                    } catch (Exception e) {
-                        if (fileCb != null) fileCb.onReceiveValue(null);
-                        fileCb = null;
-                    }
-                } else {
-                    Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType("image/*");
-                    try {
-                        startActivityForResult(intent, REQ_FILE);
-                    } catch (Exception e) {
-                        if (fileCb != null) fileCb.onReceiveValue(null);
-                        fileCb = null;
-                    }
+                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("image/*");
+                try {
+                    startActivityForResult(intent, REQ_FILE);
+                } catch (Exception e) {
+                    if (fileCb != null) fileCb.onReceiveValue(null);
+                    fileCb = null;
                 }
                 return true;
             }
@@ -126,15 +111,31 @@ public class MainActivity extends Activity {
                 fileCb = null;
             }
         } else if (requestCode == REQ_CAMERA) {
-            Uri[] result = null;
-            if (resultCode == RESULT_OK && cameraUri != null) {
-                result = new Uri[]{cameraUri};
-            }
-            if (fileCb != null) {
-                fileCb.onReceiveValue(result);
-                fileCb = null;
-            }
+            final Uri photo = cameraUri;
             cameraUri = null;
+            if (resultCode == RESULT_OK && photo != null) {
+                String dataUrl = uriToDataUrl(photo);
+                if (dataUrl != null) {
+                    final String js = "window.__onCameraPhoto && window.__onCameraPhoto(" + org.json.JSONObject.quote(dataUrl) + ")";
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { web.evaluateJavascript(js, null); }
+                    });
+                }
+            }
+        }
+    }
+
+    /** 读取 Uri 图片为 dataURL（base64），供网页侧相机回调使用 */
+    private String uriToDataUrl(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
+            if (in == null) return null;
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
+            return "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -305,6 +306,27 @@ public class MainActivity extends Activity {
                 public void run() {
                     reloaded = false;
                     checkUpdate(true);
+                }
+            });
+            return "{\"ok\":true}";
+        }
+
+        /** 调起系统相机拍照，结果经 onActivityResult 回传网页 window.__onCameraPhoto */
+        @JavascriptInterface
+        public String takePhoto() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                        cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                        startActivityForResult(cam, REQ_CAMERA);
+                    } catch (Exception e) {
+                        cameraUri = null;
+                    }
                 }
             });
             return "{\"ok\":true}";

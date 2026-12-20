@@ -1434,6 +1434,12 @@ function adminPhoto(body){
     sctx=srcC.getContext("2d",{willReadFrequently:true}),
     octx=outC.getContext("2d",{willReadFrequently:true});
   const st=PL_ST;
+  window.__onCameraPhoto=function(dataUrl){
+    if(!dataUrl) return;
+    const im=new Image();
+    im.onload=()=>{ st.img=im; initPts(); render(); };
+    im.src=dataUrl;
+  };
 
   function bgColor(data,w,h){
     const samples=[];
@@ -1722,7 +1728,13 @@ function adminPhoto(body){
   window.addEventListener("resize",()=>{if(st.img){fitCanvas(srcC);fitCanvas(outC);}});
   $("plDrop").onclick=()=>$("plFile").click();
   $("plFile").onchange=()=>{ loadFile($("plFile").files[0]); $("plFile").value=''; };
-  $("plCameraBtn").onclick=()=>$("plCamera").click();
+  $("plCameraBtn").onclick=()=>{
+    if(window.AndroidBridge&&window.AndroidBridge.takePhoto){
+      try{ AndroidBridge.takePhoto(); }catch(e){ alert('调起相机失败：'+(e.message||e)); }
+    }else{
+      $("plCamera").click();
+    }
+  };
   $("plCamera").onchange=()=>{ loadFile($("plCamera").files[0]); $("plCamera").value=''; };
   const drop=$("plDrop");
   drop.ondragover=e=>{e.preventDefault();drop.classList.add("over");};
