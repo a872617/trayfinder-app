@@ -1,8 +1,10 @@
 package com.trayfinder.app;
 
 import android.app.Activity;
+import android.Manifest;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -48,11 +50,13 @@ public class MainActivity extends Activity {
     private static final String TOKEN = "__GH_TOKEN__";
     private static final int REQ_FILE = 1001;
     private static final int REQ_CAMERA = 1002;
+    private static final int REQ_PERM_CAMERA = 1003;
 
     private WebView web;
     private File cacheFile;
     private ValueCallback<Uri[]> fileCb;
     private Uri cameraUri;
+    private Runnable pendingCameraAction;
     private boolean reloaded = false;
 
     @Override
@@ -139,6 +143,50 @@ public class MainActivity extends Activity {
                 }
             }
         }
+    }
+
+    private boolean cameraPermGranted() {
+        if (Build.VERSION.SDK_INT >= 23) {
+            return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    private void requestCameraThen(final Runnable action) {
+        if (cameraPermGranted()) { action.run(); return; }
+        pendingCameraAction = action;
+        if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM_CAMERA);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_PERM_CAMERA) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted && pendingCameraAction != null) {
+                Runnable r = pendingCameraAction; pendingCameraAction = null; r.run();
+            } else {
+                pendingCameraAction = null;
+                runOnUiThread(() -> web.evaluateJavascript("alert('相机权限被拒绝，无法拍照')", null));
+            }
+        }
+    }
+
+    private void startCameraActivity() {
+        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+            cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+            if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+        } catch (Exception e) { cameraUri = null; }
+        if (cam.resolveActivity(getPackageManager()) == null) {
+            runOnUiThread(() -> web.evaluateJavascript("alert('未找到可拍照的相机应用')", null));
+            return;
+        }
+        startActivityForResult(cam, REQ_CAMERA);
     }
 
     /** 读取 Uri 图片为 dataURL（base64），供网页侧相机回调使用 */
@@ -331,18 +379,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String takePhoto() {
             runOnUiThread(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        ContentValues v = new ContentValues();
-                        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                        cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-                        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                        if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-                        startActivityForResult(cam, REQ_CAMERA);
-                    } catch (Exception e) {
-                        cameraUri = null;
-                    }
+                @Override public void run() {
+                    requestCameraThen(new Runnable() {
+                        @Override public void run() { startCameraActivity(); }
+                    });
                 }
             });
             return "{\"ok\":true}";
