@@ -20,6 +20,12 @@ const DATA_PATH = 'data/tray.json';
 const GH_TOKEN = '__GH_TOKEN__';
 /* 热更新：启动优先加载线上最新页面，失败/断网时回退到本地打包文件 */
 const REMOTE_URL = 'https://a872617.github.io/trayfinder-app/';
+/* 壳拉取多源兜底：github.io 常 503，优先 raw + gh-proxy 镜像，逐源尝试 */
+const SHELL_SOURCES = [
+  'https://raw.githubusercontent.com/a872617/trayfinder-app/main/index.html',
+  'https://gh-proxy.com/https://raw.githubusercontent.com/a872617/trayfinder-app/main/index.html',
+  'https://a872617.github.io/trayfinder-app/index.html'
+];
 
 function apiRequest(method, apiPath, body) {
   return new Promise((resolve, reject) => {
@@ -152,7 +158,7 @@ ipcMain.handle('app:quit', () => { app.quit(); return { ok: true }; });
 ipcMain.handle('shell:reload', async () => {
   if (!mainWindow) return { ok: false };
   try {
-    const html = await httpGetText(REMOTE_URL, 8000);
+    const html = await fetchShellHtml();
     const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
     if (m) {
       fs.writeFileSync(cacheShellFile, html, 'utf8');
@@ -188,9 +194,20 @@ function httpGetText(targetUrl, timeoutMs) {
     req.end();
   });
 }
+async function fetchShellHtml(){
+  let lastErr = null;
+  for (const u of SHELL_SOURCES) {
+    try {
+      const html = await httpGetText(u, 8000);
+      if (html && /const\s+BUILD\s*=\s*\d+/.test(html)) return html;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('all shell sources failed');
+}
+
 async function silentShellCheck(win, currentFile, currentBuild) {
   try {
-    const html = await httpGetText(REMOTE_URL, 8000);
+    const html = await fetchShellHtml();
     const m = html.match(/const\s+BUILD\s*=\s*(\d+)/);
     if (!m) return;
     const remoteBuild = parseInt(m[1]);
