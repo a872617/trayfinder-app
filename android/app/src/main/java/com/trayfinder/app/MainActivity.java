@@ -80,11 +80,25 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
                 fileCb = callback;
-                Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
+                Intent gallery = new Intent(Intent.ACTION_GET_CONTENT);
+                gallery.addCategory(Intent.CATEGORY_OPENABLE);
+                gallery.setType("image/*");
+                Intent camera = null;
                 try {
-                    startActivityForResult(intent, REQ_FILE);
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                    cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    if (cameraUri != null) camera.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
+                } catch (Exception e) { camera = null; cameraUri = null; }
+                Intent chooser = new Intent(Intent.ACTION_CHOOSER);
+                chooser.putExtra(Intent.EXTRA_INTENT, gallery);
+                if (camera != null) {
+                    chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, new Intent[]{camera});
+                }
+                chooser.putExtra(Intent.EXTRA_TITLE, "选择图片来源");
+                try {
+                    startActivityForResult(chooser, REQ_FILE);
                 } catch (Exception e) {
                     if (fileCb != null) fileCb.onReceiveValue(null);
                     fileCb = null;
@@ -103,13 +117,15 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_FILE) {
             Uri[] result = null;
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                result = new Uri[]{data.getData()};
+            if (resultCode == RESULT_OK) {
+                if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
+                else if (cameraUri != null) result = new Uri[]{cameraUri};
             }
             if (fileCb != null) {
                 fileCb.onReceiveValue(result);
                 fileCb = null;
             }
+            cameraUri = null;
         } else if (requestCode == REQ_CAMERA) {
             final Uri photo = cameraUri;
             cameraUri = null;
