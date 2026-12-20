@@ -5,6 +5,8 @@ import android.Manifest;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,6 +27,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -49,14 +52,14 @@ public class MainActivity extends Activity {
     /** 令牌打包时注入，源码保持占位符 */
     private static final String TOKEN = "__GH_TOKEN__";
     private static final int REQ_FILE = 1001;
-    private static final int REQ_CAMERA = 1002;
-    private static final int REQ_PERM_CAMERA = 1003;
+    private static final int REQ_CAM_JS = 1003;
+    private static final int REQ_CAM_PERM = 1004;
 
     private WebView web;
     private File cacheFile;
     private ValueCallback<Uri[]> fileCb;
-    private Uri cameraUri;
-    private Runnable pendingCameraAction;
+    private Uri camUri;
+    private int camPendingMode = 0;
     private boolean reloaded = false;
 
     @Override
@@ -89,12 +92,13 @@ public class MainActivity extends Activity {
                 gallery.setType("image/*");
                 Intent camera = null;
                 try {
-                    ContentValues v = new ContentValues();
-                    v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                    cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                    File cf = ShareProvider.fileFor(MainActivity.this, "cam_" + System.currentTimeMillis() + ".jpg");
+                    if (cf.exists()) cf.delete();
+                    camUri = Uri.parse("content://" + ShareProvider.AUTHORITY + "/" + cf.getName());
                     camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                    if (cameraUri != null) camera.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-                } catch (Exception e) { camera = null; cameraUri = null; }
+                    camera.putExtra(MediaStore.EXTRA_OUTPUT, camUri);
+                    camera.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception e) { camera = null; camUri = null; }
                 Intent chooser = new Intent(Intent.ACTION_CHOOSER);
                 chooser.putExtra(Intent.EXTRA_INTENT, gallery);
                 if (camera != null) {
@@ -123,83 +127,115 @@ public class MainActivity extends Activity {
             Uri[] result = null;
             if (resultCode == RESULT_OK) {
                 if (data != null && data.getData() != null) result = new Uri[]{data.getData()};
-                else if (cameraUri != null) result = new Uri[]{cameraUri};
+                else if (camUri != null) result = new Uri[]{camUri};
             }
             if (fileCb != null) {
                 fileCb.onReceiveValue(result);
                 fileCb = null;
             }
-            cameraUri = null;
-        } else if (requestCode == REQ_CAMERA) {
-            final Uri photo = cameraUri;
-            cameraUri = null;
-            if (resultCode == RESULT_OK && photo != null) {
-                String dataUrl = uriToDataUrl(photo);
-                if (dataUrl != null) {
-                    final String js = "window.__onCameraPhoto && window.__onCameraPhoto(" + org.json.JSONObject.quote(dataUrl) + ")";
-                    runOnUiThread(new Runnable() {
-                        @Override public void run() { web.evaluateJavascript(js, null); }
-                    });
+            camUri = null;
+        } else if (requestCode == REQ_CAM_JS) {
+            Uri u = camUri;
+            camUri = null;
+            if (resultCode == RESULT_OK && u != null) sendPhotoToPage(u);
+        }
+    }
+
+    private boolean hasCamPerm() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void camNotifyFail(final String msg) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (web != null) {
+                    web.evaluateJavascript("window.__onCameraPhotoFail && window.__onCameraPhotoFail("
+                            + JSONObject.quote(String.valueOf(msg)) + ")", null);
                 }
             }
+        });
+    }
+
+    /** 起系统相机，照片写入自定义 Provider 的私有目录；req 区分 JS 桥 / 文件选择 */
+    private boolean launchCamera(int req) {
+        try {
+            File f = ShareProvider.fileFor(this, "cam_" + System.currentTimeMillis() + ".jpg");
+            if (f.exists()) f.delete();
+            camUri = Uri.parse("content://" + ShareProvider.AUTHORITY + "/" + f.getName());
+            Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            cam.putExtra(MediaStore.EXTRA_OUTPUT, camUri);
+            cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (cam.resolveActivity(getPackageManager()) == null) return false;
+            startActivityForResult(cam, req);
+            return true;
+        } catch (Exception e) {
+            camUri = null;
+            camNotifyFail("打开相机失败：" + e.getMessage());
+            return false;
         }
     }
 
-    private boolean cameraPermGranted() {
-        if (Build.VERSION.SDK_INT >= 23) {
-            return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-        }
-        return true;
-    }
-
-    private void requestCameraThen(final Runnable action) {
-        if (cameraPermGranted()) { action.run(); return; }
-        pendingCameraAction = action;
-        if (Build.VERSION.SDK_INT >= 23) {
-            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_PERM_CAMERA);
-        }
+    /** 子线程解码压缩（最大边 1600，JPEG 82%）→ base64 → UI 线程回网页；失败回失败回调 */
+    private void sendPhotoToPage(final Uri u) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                String js;
+                try {
+                    File f = ShareProvider.fileFor(MainActivity.this, u.getLastPathSegment());
+                    BitmapFactory.Options o = new BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+                    int max = Math.max(o.outWidth, o.outHeight);
+                    int sample = 1;
+                    while (max / sample > 1600) sample *= 2;
+                    BitmapFactory.Options o2 = new BitmapFactory.Options();
+                    o2.inSampleSize = sample;
+                    Bitmap bm = BitmapFactory.decodeFile(f.getAbsolutePath(), o2);
+                    if (bm == null) throw new IOException("empty");
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    bm.compress(Bitmap.CompressFormat.JPEG, 82, bos);
+                    bm.recycle();
+                    String b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
+                    js = "window.__onCameraPhoto && window.__onCameraPhoto('data:image/jpeg;base64," + b64 + "')";
+                } catch (Exception e) {
+                    js = "window.__onCameraPhotoFail && window.__onCameraPhotoFail('"
+                            + String.valueOf(e.getMessage()).replace("'", " ") + "')";
+                }
+                final String code = js;
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (web != null) web.evaluateJavascript(code, null);
+                    }
+                });
+            }
+        }).start();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQ_PERM_CAMERA) {
-            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted && pendingCameraAction != null) {
-                Runnable r = pendingCameraAction; pendingCameraAction = null; r.run();
-            } else {
-                pendingCameraAction = null;
-                runOnUiThread(() -> web.evaluateJavascript("alert('相机权限被拒绝，无法拍照')", null));
+        if (requestCode == REQ_CAM_PERM) {
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            int mode = camPendingMode;
+            camPendingMode = 0;
+            if (granted) {
+                if (mode == 2) {
+                    if (!launchCamera(REQ_CAM_JS)) camNotifyFail("相机不可用");
+                } else if (mode == 1) {
+                    if (!launchCamera(REQ_FILE) && fileCb != null) {
+                        fileCb.onReceiveValue(null);
+                        fileCb = null;
+                    }
+                }
+            } else if (mode == 2) {
+                camNotifyFail("没有相机权限");
             }
-        }
-    }
-
-    private void startCameraActivity() {
-        Intent cam = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        try {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-            cameraUri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
-            if (cameraUri != null) cam.putExtra(MediaStore.EXTRA_OUTPUT, cameraUri);
-        } catch (Exception e) { cameraUri = null; }
-        if (cam.resolveActivity(getPackageManager()) == null) {
-            runOnUiThread(() -> web.evaluateJavascript("alert('未找到可拍照的相机应用')", null));
-            return;
-        }
-        startActivityForResult(cam, REQ_CAMERA);
-    }
-
-    /** 读取 Uri 图片为 dataURL（base64），供网页侧相机回调使用 */
-    private String uriToDataUrl(Uri uri) {
-        try (InputStream in = getContentResolver().openInputStream(uri);
-             ByteArrayOutputStream bos = new ByteArrayOutputStream()) {
-            if (in == null) return null;
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) != -1) bos.write(buf, 0, n);
-            return "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP);
-        } catch (Exception e) {
-            return null;
         }
     }
 
@@ -375,14 +411,17 @@ public class MainActivity extends Activity {
             return "{\"ok\":true}";
         }
 
-        /** 调起系统相机拍照，结果经 onActivityResult 回传网页 window.__onCameraPhoto */
+        /** 调起系统相机拍照：先申请权限，结果回传网页 window.__onCameraPhoto / __onCameraPhotoFail */
         @JavascriptInterface
         public String takePhoto() {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    requestCameraThen(new Runnable() {
-                        @Override public void run() { startCameraActivity(); }
-                    });
+                    if (!hasCamPerm()) {
+                        camPendingMode = 2;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAM_PERM);
+                        return;
+                    }
+                    if (!launchCamera(REQ_CAM_JS)) camNotifyFail("相机不可用");
                 }
             });
             return "{\"ok\":true}";
