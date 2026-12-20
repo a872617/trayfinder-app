@@ -378,9 +378,9 @@ mark{background:#ffe58f;border-radius:3px;padding:0 1px}
       <div class="field" style="grid-column:1/-1"><label>选择柜号</label><div class="pick-bar" id="fCabBar"></div></div>
       <div class="field" style="grid-column:1/-1"><label>在柜体图上点选格位（可多选）</label><div id="fGrid"></div></div>
       <div class="field" style="grid-column:1/-1"><div id="slotTip" class="slot-tip"></div></div>
-      <div class="field" id="fReplaceField" style="grid-column:1/-1;display:none">
-        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="fReplace" onchange="onReplaceToggle()"> 替换已占用格位（勾选后再点被占用格位即可选入覆盖；未覆盖到的旧仓位保留给原 Tray）</label>
-        <label style="display:flex;align-items:center;gap:8px;margin-left:24px"><input type="checkbox" id="fReplaceWhole"> 整条替换：未被覆盖的旧仓位一并移除</label>
+      <div class="field" id="fReplaceField" style="grid-column:1/-1;display:none;flex-direction:column;gap:8px">
+        <label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" id="fReplace" onchange="onReplaceToggle()" style="width:auto;flex:0 0 auto;padding:0;margin-top:3px"><span>替换已占用格位（勾选后再点被占用格位即可选入覆盖；未覆盖到的旧仓位保留给原 Tray）</span></label>
+        <label style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" id="fReplaceWhole" style="width:auto;flex:0 0 auto;padding:0;margin-top:3px"><span>整条替换：未被覆盖的旧仓位一并移除</span></label>
       </div>
       <div class="field" style="grid-column:1/-1"><label>备注</label><textarea id="fNote" rows="2"></textarea></div>
     </div>
@@ -456,11 +456,12 @@ const CLOUD={owner:'a872617',dataRepo:'trayfinder-data',path:'data/tray.json',br
 const RELAY_URL='';
 const LS_TOK='tray_finder_token_v1';
 /* 界面壳构建号：每次改动网页壳递增，App 据此判定是否热更壳 */
-const BUILD=2026122012;
+const BUILD=2026122013;
 /* 对外展示版本号：每次改动最后一位 +1 */
-const APP_VER='1.3.139';
+const APP_VER='1.3.140';
 /* 变更日志（新到旧）：高级页展示，便于现场核对热更是否成功 */
 const CHANGELOG=[
+  {v:'1.3.140', d:'2026-12-20', items:['对齐替换选项的两个复选框：框体与文字左侧统一对齐，不再错位缩进']},
   {v:'1.3.139', d:'2026-12-20', items:['修复被占用格位无法选入覆盖：勾选「替换已占用格位」后可直接点选旧仓位覆盖','未勾选替换时点旧仓位仍为查看反查；部分覆盖保留未选仓位的逻辑不变']},
   {v:'1.3.138', d:'2026-12-20', items:['仓位替换支持部分覆盖：新 Tray 只占用选中格位，原 Tray 未被覆盖的仓位自动保留','新增「整条替换」勾选：勾选后未覆盖到的旧仓位一并移除，不再保留余量','修复柜体图例文字乱码方块（红色托盘占用等图例项）','PC 端拉壳多源兜底：raw 直连与代理镜像优先，绕开 github.io 间歇 503']},
   {v:'1.3.137', d:'2026-12-20', items:['图片按尺寸共用：同一尺寸粉/红 Tray 只配一张图，不再分色各存一份','图片库按尺寸聚合展示，同尺寸只显示一张卡片，缺图只提示一次','换图/传图/移除均在尺寸卡片上操作，条目仓位记录保持不变','高级页版本日志移到所有设置项之后，默认只展开最新 3 条，其余折叠','图片处理面板新增系统相机拍照入口，拍照后走同一套裁剪与增强处理','图片处理入口拆为「拍照 / 从相册选择」双按钮，相册选择器内置拍照候选']},
@@ -1919,7 +1920,7 @@ function checkSlot(){
     if(v){
       tip.className='slot-tip info';
       tip.textContent='该格位属于：'+v.size+'（'+v.color+'），柜 '+v.cab+' 行 '+arrJoin(v.rows)+' 列 '+arrJoin(v.cols)+'。如需覆盖，勾选「替换已占用格位」后再次点击该格位。';
-      if(replaceField) replaceField.style.display='block';
+      if(replaceField) replaceField.style.display='flex';
     }
     return;
   }
@@ -1930,7 +1931,7 @@ function checkSlot(){
     const d=occ[0].x;
     tip.className='slot-tip warn';
     tip.textContent='所选位置已被占用：'+d.size+'（'+d.color+'），柜 '+cab+' 行 '+arrJoin(occ[0].rows)+' 列 '+arrJoin(occ[0].cols);
-    if(replaceField) replaceField.style.display='block';
+    if(replaceField) replaceField.style.display='flex';
     return;
   }
   const per=DATA.rows*DATA.cols;
